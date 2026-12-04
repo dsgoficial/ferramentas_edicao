@@ -30,6 +30,8 @@ from qgis.core import (
 )
 from qgis.PyQt.QtCore import QCoreApplication
 
+from ..sap.camadas import tabelaDaCamada
+
 
 class SimplifyCadastralNames(QgsProcessingAlgorithm):
     """Simplifica nome/texto_edicao de camadas cadastradas a partir de
@@ -132,7 +134,7 @@ class SimplifyCadastralNames(QgsProcessingAlgorithm):
 
     # Expansao por CAMADA: sigla que vira o nome completo no texto exibido
     # (nao so na chave de comparacao), aplicada ao primeiro token de um
-    # segmento. Chave = table_name (layer.dataProvider().uri().table()).
+    # segmento. Chave = table_name (modules/sap/camadas.tabelaDaCamada).
     # llp_limite_especial_a: siglas de projeto de assentamento (INCRA) e de
     # unidade de conservacao, esta ultima com o nome completo tirado
     # LITERAL de dominios.tipo_limite_especial (edgv_topo_20.sql), fonte
@@ -532,7 +534,7 @@ class SimplifyCadastralNames(QgsProcessingAlgorithm):
 
         # fallback para o nome da camada: fontes nao-PostGIS (gpkg, memory)
         # nao expoem table() no uri (mesmo padrao do changeAttributeTopo.py)
-        tableName = layer.dataProvider().uri().table() or layer.name()
+        tableName = tabelaDaCamada(layer)
         expansions = self.LAYER_EXPANSIONS.get(tableName)
         noiseWords = self._noise_words_for(tableName)
         if expansions:

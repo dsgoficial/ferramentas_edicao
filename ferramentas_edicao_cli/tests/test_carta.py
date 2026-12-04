@@ -236,7 +236,8 @@ class TestValidacaoCompleta(unittest.TestCase):
             "nome": "TESTE",
             "licenca_produto": self.contrato["licencas"][0],
             "mde_diagrama_elevacao": {"caminho_mde": str(self.mde), "epsg": "4326"},
-            "banco": {"servidor": "h", "porta": 5432, "nome": "b"},
+            "fonte": {"tipo": "sap", "repo_id": "r", "dado_producao_id": 1, "srid": 31982,
+                      "modelo": {"nome": "EDGV Topo 2.0", "versao": "0.20.0"}},
             "fases": [{"nome": "Edição", "executantes": [{"nome": "1 CGEO", "ano": "2026"}]}],
             "info_tecnica": {
                 "data_criacao": "2026-07-25",
@@ -262,9 +263,19 @@ class TestValidacaoCompleta(unittest.TestCase):
 
     def test_dict_ausente_nao_repete_os_filhos_no_relatorio(self):
         data = self.carta_valida()
-        del data["banco"]
+        del data["fonte"]
         mensagens = self.mensagens(self.validar(data)) + self.mensagens(self.validar(data), "aviso")
-        self.assertEqual([m for m in mensagens if "banco" in m], ["falta a chave obrigatoria banco"])
+        self.assertEqual([m for m in mensagens if "fonte" in m], ["falta a chave obrigatoria fonte"])
+
+    def test_bloco_banco_e_recusado(self):
+        # Plugin 2.4.0 (SAP 3.0): o json antigo, com `banco` e sem `fonte`, e erro com o
+        # motivo. No 2.3.16 o schema exigia `banco`, e este json passava sem erro.
+        data = self.carta_valida()
+        del data["fonte"]
+        data["banco"] = {"servidor": "h", "porta": 5432, "nome": "b"}
+        erros = self.mensagens(self.validar(data))
+        self.assertTrue(any("bloco banco" in m for m in erros), erros)
+        self.assertIn("falta a chave obrigatoria fonte", erros)
 
     def test_sem_tipo_produto(self):
         data = self.carta_valida()
@@ -358,7 +369,8 @@ class TestCliExport(unittest.TestCase):
             "inom": "SF-22-Y-D-II-4-SE",
             "nome": "TESTE",
             "mde_diagrama_elevacao": {"caminho_mde": str(mde), "epsg": "4326"},
-            "banco": {"servidor": "h", "porta": 5432, "nome": "b"},
+            "fonte": {"tipo": "sap", "repo_id": "r", "dado_producao_id": 1, "srid": 31982,
+                      "modelo": {"nome": "EDGV Topo 2.0", "versao": "0.20.0"}},
             "fases": [{"nome": "Edição", "executantes": [{"nome": "1 CGEO", "ano": "2026"}]}],
             "info_tecnica": {
                 "data_criacao": "2026-07-25", "pec_planimetrico": "A", "pec_altimetrico": "A",
@@ -369,8 +381,9 @@ class TestCliExport(unittest.TestCase):
         for nome in ("a.json", "b.json"):
             (self.dir / nome).write_text(json.dumps(base, ensure_ascii=False), encoding="utf-8")
         self.env = dict(os.environ)
-        os.environ["FERRAMENTAS_EDICAO_DB_USER"] = "u"
-        os.environ["FERRAMENTAS_EDICAO_DB_PASSWORD"] = "p"
+        os.environ["FERRAMENTAS_EDICAO_SAP_URL"] = "http://sap.invalid"
+        os.environ["FERRAMENTAS_EDICAO_SAP_USER"] = "u"
+        os.environ["FERRAMENTAS_EDICAO_SAP_PASSWORD"] = "p"
         os.environ.setdefault("FERRAMENTAS_EDICAO_QGIS_DIR", str(self.dir))
 
     def tearDown(self):
@@ -409,7 +422,7 @@ class TestCliExport(unittest.TestCase):
         self.assertIn("--sobrescrever", saida)
 
     def test_sem_credencial_bloqueia(self):
-        del os.environ["FERRAMENTAS_EDICAO_DB_PASSWORD"]
+        del os.environ["FERRAMENTAS_EDICAO_SAP_PASSWORD"]
         code, saida = self.run_cli(
             ["export", str(self.dir / "a.json"), "--saida", str(self.dir / "saida"), "--dry-run"]
         )

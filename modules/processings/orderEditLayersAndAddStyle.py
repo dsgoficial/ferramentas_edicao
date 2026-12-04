@@ -41,6 +41,7 @@ from qgis.PyQt.QtCore import QCoreApplication, QSettings
 from qgis import core
 
 from ...Help.algorithmHelpCreator import HTMLHelpCreator as help
+from ..sap.camadas import tabelaDaCamada
 
 
 class OrderEditLayersAndAddStyle(QgsProcessingAlgorithm):
@@ -314,7 +315,7 @@ class OrderEditLayersAndAddStyle(QgsProcessingAlgorithm):
         for layer in layers:
             if feedback.isCanceled():
                 return
-            layerName = layer.dataProvider().uri().table()
+            layerName = tabelaDaCamada(layer)
             if layerName == "elemnat_curva_nivel_l":
                 QgsExpressionContextUtils.setLayerVariable(
                     layer, "equidistancia", equidistancia
@@ -336,7 +337,7 @@ class OrderEditLayersAndAddStyle(QgsProcessingAlgorithm):
             layer = node.layer()
             if layer is None:
                 continue
-            layerName = layer.dataProvider().uri().table()
+            layerName = tabelaDaCamada(layer)
             feedback.setProgress(step * progressStep)
             if not (layerName in layerNames) or not layerName in qmlDict:
                 invisibleLayers.append(layer)
@@ -360,7 +361,7 @@ class OrderEditLayersAndAddStyle(QgsProcessingAlgorithm):
         for step, layer in enumerate(layers):
             if feedback.isCanceled():
                 return
-            layerName = layer.dataProvider().uri().table()
+            layerName = tabelaDaCamada(layer)
             feedback.setProgress(step * progressStep)
             if layer in invisibleLayers:
                 continue
@@ -393,7 +394,7 @@ class OrderEditLayersAndAddStyle(QgsProcessingAlgorithm):
         for step, layer in enumerate(layers):
             if feedback.isCanceled():
                 return
-            layerName = layer.dataProvider().uri().table()
+            layerName = tabelaDaCamada(layer)
             layerNameWithScale = "{0}_{1}".format(layerName, escala)
             if layerNameWithScale in qmlDict:
                 self.applyStyle(layer, qmlDict[layerNameWithScale])

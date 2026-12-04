@@ -209,12 +209,8 @@ class EditionPlugin:
         )
         self.dlg.exportFolder.setFilePath(env_dict.get("exportFolder", "D:\\export"))
         self.dlg.jsonConfigs.setFilter("JSON (*.json)")
-        username = env_dict.get("username", None)
-        if username is not None:
-            self.dlg.username.setText(username)
-        password = env_dict.get("password", None)
-        if password is not None:
-            self.dlg.password.setText(password)
+        # O login é no SAP, pela janela própria (modules/sap/loginDialog.py),
+        # na hora em que a carta precisa ler a base: o .env não guarda senha.
 
     def loadEnv(self):
         with open(Path(__file__).parent / ".env") as f:

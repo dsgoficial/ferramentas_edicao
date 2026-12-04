@@ -616,13 +616,23 @@ def cmd_export(args):
             "PDF/GeoTIFF (so QPT). Remova o arquivo antes de exportar."
         )
 
-    login = args.login or os.environ.get("FERRAMENTAS_EDICAO_DB_USER")
-    senha = args.senha or os.environ.get("FERRAMENTAS_EDICAO_DB_PASSWORD")
-    if not login or not senha:
+    # Credenciais do SAP 3.0 (plugin 2.4.0): a carta se le da base versionada pelo
+    # repasse do SAP, e o plugin nao abre banco.
+    sap = args.sap or os.environ.get("FERRAMENTAS_EDICAO_SAP_URL")
+    login = args.login or os.environ.get("FERRAMENTAS_EDICAO_SAP_USER")
+    senha = args.senha or os.environ.get("FERRAMENTAS_EDICAO_SAP_PASSWORD")
+    token = args.token or os.environ.get("FERRAMENTAS_EDICAO_SAP_TOKEN")
+    if not sap:
         problemas.append(
-            "faltam credenciais do banco de edicao: use --login/--senha ou as variaveis "
-            "FERRAMENTAS_EDICAO_DB_USER e FERRAMENTAS_EDICAO_DB_PASSWORD (preferivel, "
-            "a senha nao fica no historico do shell)."
+            "falta o servidor do SAP: use --sap http://servidor:porta ou a variavel "
+            "FERRAMENTAS_EDICAO_SAP_URL."
+        )
+    if not token and (not login or not senha):
+        problemas.append(
+            "faltam credenciais do SAP: use --login/--senha (ou --token) ou as variaveis "
+            "FERRAMENTAS_EDICAO_SAP_USER e FERRAMENTAS_EDICAO_SAP_PASSWORD (ou "
+            "FERRAMENTAS_EDICAO_SAP_TOKEN); a variavel e preferivel, a senha nao fica no "
+            "historico do shell."
         )
 
     qgis_dir = find_qgis_dir(args.qgis)
@@ -709,8 +719,9 @@ def cmd_export(args):
         return 1
 
     cmd = carta.build_export_command(
-        setup_env, qgis_dir, tipo, saida, [r["arquivo"] for r in validos], login, senha,
+        setup_env, qgis_dir, tipo, saida, [r["arquivo"] for r in validos], sap, login, senha,
         tiff=args.tiff, tiff_sem_grid=args.tiff_sem_grid, sem_mascaras=args.sem_mascaras,
+        token=token,
     )
     plano["comando"] = subprocess.list2cmdline(carta.mask_command(cmd))
 
@@ -833,8 +844,11 @@ def build_parser():
     p_exp.add_argument("--qgis", metavar="PASTA",
                        help="Pasta de instalacao do QGIS (default: FERRAMENTAS_EDICAO_QGIS_DIR "
                             "ou a mais nova em C:\\Program Files).")
-    p_exp.add_argument("--login", help="Usuario do banco (default: FERRAMENTAS_EDICAO_DB_USER).")
-    p_exp.add_argument("--senha", help="Senha do banco (default: FERRAMENTAS_EDICAO_DB_PASSWORD).")
+    p_exp.add_argument("--sap", help="Servidor do SAP 3.0 (default: FERRAMENTAS_EDICAO_SAP_URL).")
+    p_exp.add_argument("--login", help="Usuario do SAP (default: FERRAMENTAS_EDICAO_SAP_USER).")
+    p_exp.add_argument("--senha", help="Senha do SAP (default: FERRAMENTAS_EDICAO_SAP_PASSWORD).")
+    p_exp.add_argument("--token", help="Token de uma sessao do SAP, no lugar de login e senha "
+                                       "(default: FERRAMENTAS_EDICAO_SAP_TOKEN).")
     p_exp.add_argument("--sem-mascaras", action="store_true", dest="sem_mascaras",
                        help="Desliga as mascaras adicionais (-dam).")
     p_exp.add_argument("--dry-run", action="store_true", dest="dry_run",

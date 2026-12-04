@@ -34,6 +34,7 @@ from qgis.PyQt import sip
 from qgis.PyQt.QtCore import QCoreApplication
 
 from ...Help.algorithmHelpCreator import HTMLHelpCreator as help
+from ..sap.camadas import tabelaDaCamada
 
 try:
     from qgis.core import QgsMergedFeatureRenderer
@@ -208,7 +209,7 @@ class LoadMasks(QgsProcessingAlgorithm):
             mask_dict = json.load(f)
 
         mapId = {
-            layer.dataProvider().uri().table(): layer.id() for layer in layers if layer
+            tabelaDaCamada(layer): layer.id() for layer in layers if layer
         }
         # Cache (all_syms, keepers) por target layer id — evita re-enumerar o
         # renderer em cada uma das milhares de refs do JSON.
@@ -220,7 +221,7 @@ class LoadMasks(QgsProcessingAlgorithm):
         for layer in layers:
             if not layer:
                 continue
-            layerName = layer.dataProvider().uri().table()
+            layerName = tabelaDaCamada(layer)
             if layerName not in mask_dict:
                 continue
             labels = layer.labeling()

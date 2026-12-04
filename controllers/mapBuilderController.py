@@ -34,18 +34,13 @@ from qgis.core import (
     QgsSymbolLayerUtils,
     QgsUserColorScheme,
     QgsVectorLayer,
-    QgsDataSourceUri,
 )
 from qgis.gui import QgisInterface
 from qgis.PyQt.QtWidgets import QDialog, QMessageBox
 
-from DsgTools.core.dsgEnums import DsgEnums
-from DsgTools.core.Factories.DbFactory.dbFactory import DbFactory
-
 from ..config import jsonStructure
 from ..config.configDefaults import ConfigDefaults
 from ..factories.compositionSingleton import CompositionSingleton
-from ..factories.connectionSingleton import ConnectionSingleton
 from ..factories.exporterSingleton import ExporterSingleton
 from ..factories.militaryOrthoMapBuilder import MilitaryOrthoMapBuilder
 from ..factories.militaryTopoMapBuilder import MilitaryTopoMapBuilder
@@ -55,6 +50,9 @@ from ..factories.orthoMapBuilder import OrthoMapBuilder
 from ..factories.topoMapBuilder import TopoMapBuilder
 from ..modules.mapBuilder.factories.componentFactory import ComponentFactory
 from ..modules.mapBuilder.factories.gridFactory.gridFactory import GridFactory
+from ..modules.sap import sessao as sessaoSap
+from ..modules.sap.fonte import FonteSap
+from ..modules.sap.sessao import ErroSap, SessaoSap
 from .mapBuilderControllerUtils import MapBuildControllerUtils
 
 
@@ -70,7 +68,6 @@ class MapBuildController(MapBuildControllerUtils):
         self.iface = iface
         self.defaults = ConfigDefaults() if defaults is None else defaults
         self.grid = GridFactory()
-        self.conn = ConnectionSingleton()
         self.compositions = CompositionSingleton(defaults)
         self.debugMode = (Path(__file__).parent.parent / ".env").exists()
         self.exporter = ExporterSingleton()
@@ -201,21 +198,27 @@ class MapBuildController(MapBuildControllerUtils):
                 "productType",
                 "jsonFilePaths",
                 "exportFolder",
+                "sap",
                 "username",
                 "password",
+                "token",
                 "exportTiff",
                 "exportTiffWithoutGrid",
                 "disableAdditionalMasks",
             ],
         )
+        # Credenciais do SAP (não do banco): no QGIS vêm da janela de login
+        # (modules/sap/loginDialog.py), na hora em que a carta precisa delas.
         if isinstance(dlg, QDialog):
             dlgCfg = _dlgCfg(
                 "qgis",
                 dlg.productType.currentText(),
                 dlg.jsonConfigs.splitFilePaths(dlg.jsonConfigs.filePath()),
                 Path(dlg.exportFolder.filePath()),
-                dlg.username.text(),
-                dlg.password.text(),
+                None,
+                None,
+                None,
+                None,
                 dlg.checkBoxExportGeotiff.isChecked(),
                 dlg.checkBoxExportGeotiffWithoutGrid.isChecked(),
                 dlg.checkBoxDisableAdditionalMasks.isChecked(),
@@ -226,8 +229,10 @@ class MapBuildController(MapBuildControllerUtils):
                 dlg.tipo,
                 [Path(x) for x in dlg.json],
                 Path(dlg.exportFolder),
-                dlg.username,
-                dlg.password,
+                getattr(dlg, "sap", None),
+                getattr(dlg, "username", None),
+                getattr(dlg, "password", None),
+                getattr(dlg, "token", None),
                 dlg.exportTiff,
                 dlg.exportTiffWithoutGrid,
                 getattr(dlg, "disableAdditionalMasks", False),
@@ -268,8 +273,8 @@ class MapBuildController(MapBuildControllerUtils):
     def unload(self):
         """Unloads the Controller. It's called when the plugin is uninstalled or reloaded"""
         CompositionSingleton.reset()
-        ConnectionSingleton.reset()
         ExporterSingleton.reset()
+        sessaoSap.encerrar()
         self.builders = dict()
 
     def getProductBuilder(
@@ -391,6 +396,9 @@ class MapBuildController(MapBuildControllerUtils):
             self.qptDlg()
         exportResult, exportMessage = False, ""
         successCount = 0
+        # Uma FonteSap por fonte do JSON nesta execução: o lote de folhas da
+        # mesma base pergunta ao SAP uma vez pela atividade e pelas classes.
+        fontes = {}
         for jsonPath in dlgCfg.jsonFilePaths:
             self.setColorPalette()
             jsonData = self.readJson(jsonPath)
@@ -406,6 +414,13 @@ class MapBuildController(MapBuildControllerUtils):
                         f"A chave tipo_produto não foi encontrada no json de entrada {jsonPath}, ignorando produto."
                         "Adicione a chave e tente novamente.",
                     )
+                exportResult = False
+                continue
+            # O bloco `banco` saiu (SAP 3.0): recusa com o motivo, antes da
+            # lista de chaves faltantes, que só diria "falta fonte".
+            fonteError = jsonStructure.validate_fonte(jsonData)
+            if fonteError != "":
+                self._reportError(is_headless, f"{fonteError} ({jsonPath})")
                 exportResult = False
                 continue
             if not self.debugMode and not jsonStructure.validate_dict(
@@ -510,40 +525,34 @@ class MapBuildController(MapBuildControllerUtils):
                 }
             )
             mapExtentsLyr, mapExtentsFeat = self.getComplementaryData(jsonData)
+            connection = None
             if productType != "omMap":
+                # A carta lê só pelo SAP (provedor dsgversioning): o clone da
+                # atividade em execução da pessoa, se for desta fonte, ou a
+                # base só leitura (modules/sap/fonte.py).
                 try:
-                    abstractDb = self.getAbstractDb(jsonData, dlgCfg)
-                except Exception:
-                    if is_headless:
-                        logger.error(
-                            "Conexão inválida com o banco de dados. Verifique as configurações de conexão no json e as informações de usuário e senha."
-                        )
-                    else:
-                        QMessageBox.warning(
-                            self.dlg,
-                            "Erro",
-                            f"Conexão inválida com o banco de dados, ignorando produto. "
-                            "Verifique as configurações de conexão no json e as informações de usuário e senha e tente novamente.",
-                        )
+                    connection = self.getFonte(jsonData, dlgCfg, fontes)
+                except Exception as e:
+                    self._reportError(
+                        is_headless,
+                        f"Sem acesso à base versionada do SAP, ignorando produto ({jsonPath}): {e}",
+                    )
                     exportResult = False
                     continue
-                if not self.validateProductTypeAgainstDatabaseMetadata(
-                    abstractDb, jsonData
-                ):
-                    if is_headless:
-                        logger.error(
-                            "O tipo de produto em exportação não corresponde ao produto com a modelagem de banco de dados adequada."
-                        )
-                    else:
-                        QMessageBox.warning(
-                            self.dlg,
-                            "Erro",
-                            f"O tipo de produto em exportação não corresponde ao produto com a modelagem de banco de dados adequada, ignorando produto. "
-                            "Escolha corretamente o produto ou altere o json de entrada e tente novamente.",
-                        )
+                if connection is None:
+                    self._reportError(
+                        is_headless,
+                        "Login no SAP cancelado: a carta não tem de onde ler as camadas.",
+                    )
                     exportResult = False
                     continue
-                del abstractDb
+                modelError = connection.conferirModelo(jsonData["tipo_produto"])
+                if modelError != "":
+                    self._reportError(
+                        is_headless, f"{modelError} Ignorando produto ({jsonPath})."
+                    )
+                    exportResult = False
+                    continue
             imageError = jsonStructure.validate_rasters_against_extents(
                 frameLyr=mapExtentsLyr, input_dict=jsonData
             )
@@ -562,29 +571,16 @@ class MapBuildController(MapBuildControllerUtils):
             builder = self.getProductBuilder(productType, versionFolder)
             # builder.removeLayers(False)
             composition = self.compositions.getComposition(jsonData).clone()
-            connection = (
-                self.conn.getConnection(
-                    jsonData.get("banco"), dlgCfg.username, dlgCfg.password
-                )
-                if productType != "omMap"
-                else None
-            )
             # Na 1:2.000 só o km cheio múltiplo de 2 km leva número, e a folha pode não ter nenhum
             if (
                 productType != "omMap"
                 and jsonData["scale"] != 2
-                and not self.validate_numeric_grid(connection)
+                and not self.validate_numeric_grid(connection, mapExtentsFeat)
             ):
-                if is_headless:
-                    logger.error(
-                        "A camada edicao_grid_numerico_p está vazia. Gere o grid numérico e tente novamente."
-                    )
-                else:
-                    QMessageBox.warning(
-                        self.dlg,
-                        "Erro",
-                        f"A camada edicao_grid_numerico_p está vazia. Gere o grid numérico e tente novamente.",
-                    )
+                self._reportError(
+                    is_headless,
+                    "A camada edicao_grid_numerico_p não tem feição na folha. Gere o grid numérico e tente novamente.",
+                )
                 exportResult = False
                 continue
             # Build components
@@ -631,38 +627,58 @@ class MapBuildController(MapBuildControllerUtils):
             return
         QMessageBox.warning(self.dlg, messageType, msg)
 
-    def validateProductTypeAgainstDatabaseMetadata(self, abstractDb, jsonData):
-        if jsonData["tipo_produto"] == "Carta Ortoimagem SARP":
-            return True
-        version = abstractDb.getDatabaseVersion()
-        if "orto" in jsonData["tipo_produto"].lower() and "orto" not in version.lower():
-            return False
-        return True
+    def _reportError(self, is_headless: bool, message: str):
+        if is_headless:
+            logger.error("%s", message)
+        else:
+            QMessageBox.warning(self.dlg, "Erro", message)
 
-    def getAbstractDb(self, jsonData, dlgCfg):
-        dbData = jsonData.get("banco")
-        abstractDb = DbFactory().createDbFactory(driver=DsgEnums.DriverPostGIS)
-        if not abstractDb.testCredentials(
-            host=dbData.get("servidor"),
-            port=dbData.get("porta"),
-            database=dbData.get("nome"),
-            user=dlgCfg.username,
-            password=dlgCfg.password,
-        ):
-            raise Exception("Connection error")
-        abstractDb.connectDatabaseWithParameters(
-            host=dbData.get("servidor"),
-            port=dbData.get("porta"),
-            database=dbData.get("nome"),
-            user=dlgCfg.username,
-            password=dlgCfg.password,
-        )
-        return abstractDb
+    def getSessao(self, dlgCfg):
+        """A sessão do SAP: no QGIS, a janela de login (ou a sessão do SAP
+        Operador conectado ao mesmo servidor); sem interface, --sap com
+        --token ou --login/--senha. None quando a pessoa cancela o login."""
+        if dlgCfg.instance != "headless":
+            from ..modules.sap.loginDialog import garantirSessao
 
-    def validate_numeric_grid(self, uri: QgsDataSourceUri) -> bool:
-        uri = QgsDataSourceUri(uri)
-        numeric_grid_layer = MapBuilderUtils().getLayerFromPostgres(
-            uri,
-            {"table": "edicao_grid_numerico_p", "schema": "edgv"}
+            return garantirSessao(self.dlg)
+        atual = sessaoSap.atual()
+        if atual is not None:
+            return atual
+        if not dlgCfg.sap:
+            raise ErroSap(
+                "Informe o servidor do SAP (--sap http://servidor:porta) e o login (--login/--senha) "
+                "ou o token (--token)."
+            )
+        if dlgCfg.token:
+            return sessaoSap.definir(SessaoSap.deToken(dlgCfg.sap, dlgCfg.token))
+        if not (dlgCfg.username and dlgCfg.password):
+            raise ErroSap("Informe o login do SAP (--login/--senha) ou o token (--token).")
+        return sessaoSap.definir(
+            SessaoSap.entrar(dlgCfg.sap, dlgCfg.username, dlgCfg.password)
         )
-        return not numeric_grid_layer.featureCount() == 0
+
+    def getFonte(self, jsonData: dict, dlgCfg, fontes: dict):
+        """FonteSap do bloco `fonte` do JSON (uma por fonte nesta execução), ou
+        None sem sessão. Sem interface lê sempre a base só leitura."""
+        sessao = self.getSessao(dlgCfg)
+        if sessao is None:
+            return None
+        fonte = jsonData.get("fonte") or {}
+        chave = (
+            sessao.servidor,
+            str(fonte.get("repo_id")),
+            str(fonte.get("dado_producao_id")),
+        )
+        if chave not in fontes:
+            fontes[chave] = FonteSap(
+                sessao, fonte, usarAtividade=dlgCfg.instance != "headless"
+            )
+        return fontes[chave]
+
+    def validate_numeric_grid(self, fonte: FonteSap, mapAreaFeature: QgsFeature) -> bool:
+        """Há grid numérico na folha? Um pedido por área com limite 1, e não a
+        contagem da classe inteira (que aprovava a folha sem grid quando outra
+        folha da base tinha)."""
+        return fonte.temFeicaoNaFolha(
+            "edgv", "edicao_grid_numerico_p", QgsFeature(mapAreaFeature).geometry()
+        )

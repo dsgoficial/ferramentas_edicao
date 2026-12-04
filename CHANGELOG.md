@@ -1,6 +1,17 @@
 # CHANGELOG
 
-## 2.3.16
+## 2.4.0
+
+Mudança de comportamento (SAP 3.0; todos os produtos com camadas vetoriais):
+- A carta deixa de abrir o banco PostgreSQL de edição. As camadas vêm da base versionada do SAP pelo provedor dsgversioning (cópia do módulo de versionamento do SAP Operador em modules/versionamento/, conferida por manifesto SHA-256), sempre só leitura. Dentro de uma atividade do SAP Operador cujo dado de produção é o da carta, lê o clone da atividade; fora dela (standalone, exportação remota, outra atividade), lê a base.
+- Login no SAP como o SAP Operador (cliente ferramentas_edicao), com novo login automático quando o token vence. Com o SAP Operador conectado ao mesmo servidor, a sessão dele é reaproveitada e não se pede senha.
+- O JSON de edição troca o bloco banco pelo bloco fonte {tipo: 'sap', repo_id, dado_producao_id, srid, modelo: {nome, versao}}, gerado pelo SAP por folha. JSON com banco é recusado com o motivo; gere o JSON de novo no SAP. O formulário "Exportar JSON" troca a tabela do banco pela da fonte.
+- O modelo da base (GET /repos/:id/model) é conferido contra fonte.modelo e contra o produto (modelo de orto para Carta Ortoimagem) antes de montar a carta.
+- O recorte das camadas pela folha passa a ser uma expressão relate sobre a moldura densificada (passo de 1e-4 grau) antes de ir ao CRS da camada. A moldura de quatro cantos em UTM corta a folha por uma corda, e a diferença para o paralelo passa de 5 m numa folha de 1:50.000 a 25° S.
+- O grid numérico é conferido na folha (feição dentro da moldura), e não mais na classe inteira.
+- standalone.py: --sap <servidor> obrigatório, e -l/-s passam a ser usuário e senha do SAP; --token aceita o token de uma sessão aberta no lugar deles.
+- Exportação remota: no lugar de usuário e senha do banco, vai o servidor do SAP e o token da sessão (a senha não sai da máquina). O serviço de exportação precisa aceitar sap e token.
+- Saem os campos de usuário e senha do banco da janela de geração e o ConnectionSingleton. O nome da tabela das rotinas de preparo vem do endereço da camada e, sem ele, do nome da camada.
 
 Mudança de comportamento (todos os produtos, exportação do PDF):
 - O PDF da carta passa a sair rasterizado, a folha inteira a 300 dpi fixos (rasterizeWholeImage), com a georreferência mantida. No PDF vetorial cada leitor desenhava o traço fino do seu jeito: o PDFium (Chrome e Edge) não desenha traço mais fino que 1 pixel de tela, e na Pacaraima (0013-2-NO) a curva de nível normal de 0,1 mm saía com 0,32 mm a 96 dpi e 0,42 mm a 72 dpi, igual à mestra, enquanto o MuPDF e a impressão a mantinham em 0,1 mm. Em imagem, a carta é a mesma em qualquer leitor. O "dpi" do JSON segue valendo para o GeoTIFF exportado pelo plugin.

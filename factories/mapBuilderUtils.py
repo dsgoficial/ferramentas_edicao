@@ -22,7 +22,6 @@ from typing import Callable, Union, Dict, Tuple, List
 
 from qgis import processing
 from qgis.core import (
-    QgsDataSourceUri,
     QgsPrintLayout,
     QgsProject,
     QgsFeature,
@@ -37,6 +36,8 @@ from qgis.core import (
 
 from ..config.configDefaults import ConfigDefaults
 from ..modules.mapBuilder.components.buildContext import BuildContext
+from ..modules.sap.camadas import tabelaDaCamada
+from ..modules.sap.folha import filtroDaFolha
 from qgis.utils import iface
 
 
@@ -49,7 +50,7 @@ class MapBuilderUtils:
         self,
         jsonData: Dict,
         defaults: ConfigDefaults,
-        connection: QgsDataSourceUri,
+        connection,
         composition: QgsPrintLayout,
         mapAreaFeature: QgsFeature,
         mapAreaLayer: QgsVectorLayer,
@@ -58,7 +59,8 @@ class MapBuilderUtils:
         Args:
             jsonData: dict with json data + other parameters
             defaults: default settings
-            connection: instance of QgsDataSourceUri which points to the database to be used
+            connection: FonteSap (modules/sap/fonte.py) que lê as camadas pelo provedor
+                dsgversioning do SAP, ou None no produto sem camadas vetoriais (SARP)
             composition: QgsPrintLayout which will hold the map components
             mapAreaFeature: QgsFeature which covers the map area
             mapAreaLayer: QgsVectorLayer that contains a mapAreaFeature
@@ -74,7 +76,7 @@ class MapBuilderUtils:
 
     def getLayersFromDB(
         self,
-        uri: QgsDataSourceUri,
+        uri,
         data: Dict,
         defaults: ConfigDefaults,
         productPath: Path,
@@ -82,11 +84,12 @@ class MapBuilderUtils:
         filterF: Callable,
         mapAreaFeature: Union[QgsFeature, None] = None,
     ) -> Tuple[List[QgsVectorLayer], List[str]]:
-        """Reads layer from "uri". The layers to be read are defined by "productType" and "group" and filtered by "filterF",
-        which is callable. If mapAreaFeature is given, it will be used as a filter query in the layer.
+        """Reads the layers through the SAP (provider dsgversioning). The layers to be read are defined by
+        "productType" and "group" and filtered by "filterF", which is callable. If mapAreaFeature is given,
+        each layer is filtered by the sheet (modules/sap/folha.filtroDaFolha, a QGIS expression).
         Returns a tuple of two lists containing QgsMapLayers and its ids, respectively.
         Args:
-            uri: URI definition holding the database info
+            uri: FonteSap (modules/sap/fonte.py), the map source read through the SAP
             data: Dict holding the map info
             defaults: Dataclass holding default plugin info
             productPath: Path instance pointing to the product path
@@ -106,53 +109,48 @@ class MapBuilderUtils:
         stylesFolder = productPath / "styles" / group
         availableLayers = self.readJsonFromPath(productPath / "camadas.json").get(group)
         availableLayers = filterF(availableLayers)
+        if availableLayers and uri is None:
+            raise RuntimeError(
+                "Carta sem fonte: o JSON não tem o bloco fonte da base versionada do SAP."
+            )
         for lyr in availableLayers:
-            layer = self.getLayerFromPostgres(uri, lyr)
-            if layer.isValid():
-                self.instance.addMapLayer(layer, False)
-                layerName = layer.dataProvider().uri().table()
-                if layerName == "elemnat_curva_nivel_l":
-                    QgsExpressionContextUtils.setLayerVariable(
-                        layer, "equidistancia", equidistancia
+            layer = self.getLayerFromSap(uri, lyr)
+            if layer is None or not layer.isValid():
+                # O motivo fica no log e em uri.faltantes (FonteSap.camada).
+                continue
+            self.instance.addMapLayer(layer, False)
+            layerName = tabelaDaCamada(layer)
+            if layerName == "elemnat_curva_nivel_l":
+                QgsExpressionContextUtils.setLayerVariable(
+                    layer, "equidistancia", equidistancia
+                )
+                QgsExpressionContextUtils.setLayerVariable(
+                    layer, "exibir_auxiliar", exibirAuxiliar
+                )
+            if useLayerFilter and mapAreaFeature:
+                subset = filtroDaFolha(QgsFeature(mapAreaFeature).geometry(), layer.crs())
+                if not layer.setSubsetString(subset):
+                    raise RuntimeError(
+                        f"O provedor recusou o filtro da folha na camada {layerName}."
                     )
-                    QgsExpressionContextUtils.setLayerVariable(
-                        layer, "exibir_auxiliar", exibirAuxiliar
-                    )
-                if useLayerFilter and mapAreaFeature:
-                    mapAreaFeature = QgsFeature(mapAreaFeature)
-                    mapAreaGeometry = self.transformGeometryIfNecessary(
-                        mapAreaFeature.geometry(), "EPSG:4674", layer.crs().authid()
-                    )
-                    mapAreaGeometryWkt = mapAreaGeometry.asWkt()
-                    srid = (
-                        layer.crs().postgisSrid()
-                        if layer.crs().authid() != ""
-                        else "4674"
-                    )
-                    layer.setSubsetString(
-                        f"st_relate(geom,st_geomfromewkt('SRID={srid};{mapAreaGeometryWkt}'),'T********')"
-                    )
-                if stylePath := self.getStylePath(
-                    layer.name(), defaults, productType, stylesFolder, scale
-                ):
-                    layer.loadNamedStyle(str(stylePath), True)
-                    layer.triggerRepaint()
-                layersList.append(layer)
-                layersIDsList.append(layer.id())
+            if stylePath := self.getStylePath(
+                layer.name(), defaults, productType, stylesFolder, scale
+            ):
+                layer.loadNamedStyle(str(stylePath), True)
+                layer.triggerRepaint()
+            layersList.append(layer)
+            layersIDsList.append(layer.id())
         return layersList, layersIDsList
 
-    def getLayerFromPostgres(self, uri: QgsDataSourceUri, data: Dict) -> QgsVectorLayer:
-        """Reads a vector layer from a postgres database.
+    def getLayerFromSap(self, fonte, data: Dict) -> Union[QgsVectorLayer, None]:
+        """Reads a vector layer of the sheet through the SAP (provider dsgversioning), read-only.
         Args:
-            uri: URI definition holding the database info
-            data: dict holding two postgres table infos: schema and table name
+            fonte: FonteSap (modules/sap/fonte.py)
+            data: dict holding the camadas.json entry: schema and table name
         Returns:
-            A vector layer
+            A vector layer named after the table, or None (the reason goes to the log and fonte.faltantes)
         """
-        schema = data.get("schema")
-        table = data.get("table")
-        uri.setDataSource(schema, table, "geom")
-        return QgsVectorLayer(uri.uri(False), table, "postgres")
+        return fonte.camada(data.get("schema"), data.get("table"))
 
     def classifiedMapHandler(self, composition: QgsPrintLayout, data: Dict):
         """Switches the visibility status of QgsLayoutItems based on the product type.

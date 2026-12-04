@@ -123,12 +123,22 @@ data_structure = {
         },
         {"key": "dpi", "type": int, "children": None, "required": False},
         {
-            "key": "banco",
+            "key": "fonte",
             "type": dict,
             "children": [
-                {"key": "servidor", "type": str, "children": None, "required": True},
-                {"key": "porta", "type": int, "children": None, "required": True},
-                {"key": "nome", "type": str, "children": None, "required": True},
+                {"key": "tipo", "type": str, "children": None, "required": True},
+                {"key": "repo_id", "type": str, "children": None, "required": True},
+                {"key": "dado_producao_id", "type": int, "children": None, "required": True},
+                {"key": "srid", "type": int, "children": None, "required": True},
+                {
+                    "key": "modelo",
+                    "type": dict,
+                    "children": [
+                        {"key": "nome", "type": str, "children": None, "required": True},
+                        {"key": "versao", "type": str, "children": None, "required": True},
+                    ],
+                    "required": True,
+                },
             ],
             "required": True,
         },
@@ -306,12 +316,22 @@ data_structure = {
         },
         {"key": "dpi", "type": int, "children": None, "required": False},
         {
-            "key": "banco",
+            "key": "fonte",
             "type": dict,
             "children": [
-                {"key": "servidor", "type": str, "children": None, "required": True},
-                {"key": "porta", "type": int, "children": None, "required": True},
-                {"key": "nome", "type": str, "children": None, "required": True},
+                {"key": "tipo", "type": str, "children": None, "required": True},
+                {"key": "repo_id", "type": str, "children": None, "required": True},
+                {"key": "dado_producao_id", "type": int, "children": None, "required": True},
+                {"key": "srid", "type": int, "children": None, "required": True},
+                {
+                    "key": "modelo",
+                    "type": dict,
+                    "children": [
+                        {"key": "nome", "type": str, "children": None, "required": True},
+                        {"key": "versao", "type": str, "children": None, "required": True},
+                    ],
+                    "required": True,
+                },
             ],
             "required": True,
         },
@@ -596,12 +616,22 @@ data_structure = {
         },
         {"key": "dpi", "type": int, "children": None, "required": False},
         {
-            "key": "banco",
+            "key": "fonte",
             "type": dict,
             "children": [
-                {"key": "servidor", "type": str, "children": None, "required": True},
-                {"key": "porta", "type": int, "children": None, "required": True},
-                {"key": "nome", "type": str, "children": None, "required": True},
+                {"key": "tipo", "type": str, "children": None, "required": True},
+                {"key": "repo_id", "type": str, "children": None, "required": True},
+                {"key": "dado_producao_id", "type": int, "children": None, "required": True},
+                {"key": "srid", "type": int, "children": None, "required": True},
+                {
+                    "key": "modelo",
+                    "type": dict,
+                    "children": [
+                        {"key": "nome", "type": str, "children": None, "required": True},
+                        {"key": "versao", "type": str, "children": None, "required": True},
+                    ],
+                    "required": True,
+                },
             ],
             "required": True,
         },
@@ -793,12 +823,22 @@ data_structure = {
         },
         {"key": "dpi", "type": int, "children": None, "required": False},
         {
-            "key": "banco",
+            "key": "fonte",
             "type": dict,
             "children": [
-                {"key": "servidor", "type": str, "children": None, "required": True},
-                {"key": "porta", "type": int, "children": None, "required": True},
-                {"key": "nome", "type": str, "children": None, "required": True},
+                {"key": "tipo", "type": str, "children": None, "required": True},
+                {"key": "repo_id", "type": str, "children": None, "required": True},
+                {"key": "dado_producao_id", "type": int, "children": None, "required": True},
+                {"key": "srid", "type": int, "children": None, "required": True},
+                {
+                    "key": "modelo",
+                    "type": dict,
+                    "children": [
+                        {"key": "nome", "type": str, "children": None, "required": True},
+                        {"key": "versao", "type": str, "children": None, "required": True},
+                    ],
+                    "required": True,
+                },
             ],
             "required": True,
         },
@@ -929,7 +969,34 @@ def find_missing_sarp_configuration_keys(input_dict: dict) -> set:
 
     return missing
 
+FONTE_TIPO_SAP = "sap"
+BANCO_RECUSADO = (
+    "O bloco banco (servidor, porta e nome do banco) não é mais aceito no JSON de edição: "
+    "a carta se lê da base versionada do SAP, pelo bloco fonte "
+    "{tipo: 'sap', repo_id, dado_producao_id, srid, modelo: {nome, versao}}. "
+    "Gere o JSON de novo no SAP."
+)
+
+
+def validate_fonte(input_dict: dict) -> str:
+    """'' quando o JSON não traz `banco` e, se traz `fonte`, ela é do SAP;
+    senão, a mensagem. A falta de `fonte` fica com validate_dict (a Carta
+    Ortoimagem SARP não tem camadas vetoriais e não leva fonte)."""
+    if "banco" in input_dict:
+        return BANCO_RECUSADO
+    fonte = input_dict.get("fonte")
+    if fonte is None:
+        return ""
+    if not isinstance(fonte, dict):
+        return "O bloco fonte do JSON tem de ser um objeto {tipo, repo_id, dado_producao_id, srid, modelo}."
+    if fonte.get("tipo") != FONTE_TIPO_SAP:
+        return f"Fonte de tipo {fonte.get('tipo')!r} não suportada: a carta só se lê do SAP (tipo 'sap')."
+    return ""
+
+
 def validate_dict(input_dict: dict, product_type: str) -> bool:
+    if validate_fonte(input_dict):
+        return False
     # Validação das chaves obrigatórias gerais
     if not validate_keys(
         input_dict=input_dict,

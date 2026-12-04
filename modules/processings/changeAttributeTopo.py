@@ -33,6 +33,7 @@ from qgis.PyQt.QtCore import QCoreApplication
 from .processingUtils import ProcessingUtils
 
 from ...Help.algorithmHelpCreator import HTMLHelpCreator as help
+from ..sap.camadas import tabelaDaCamada
 
 
 class ChangeAttributeTopo(QgsProcessingAlgorithm):
@@ -162,7 +163,7 @@ class ChangeAttributeTopo(QgsProcessingAlgorithm):
         tem regra de edição."""
         # fallback para o nome da camada: fontes nao-PostGIS (gpkg, memory)
         # nao expõem table() no uri
-        table_name = layer.dataProvider().uri().table() or layer.name()
+        table_name = tabelaDaCamada(layer)
 
         if table_name in ["constr_extracao_mineral_p", "constr_extracao_mineral_a"]:
             processing_function = self.defaultExtMineral

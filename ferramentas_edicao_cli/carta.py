@@ -289,6 +289,21 @@ def validate_carta(path, data, contract, tipo=None, saida=None, tiff=False, tiff
         field = index.get(key_path)
         return contract_line(field, key_path) if field else None
 
+    # 0. O bloco `banco` saiu no SAP 3.0 (plugin 2.4.0): o plugin recusa a folha que o traz
+    #    (config/jsonStructure.validate_fonte), e a carta se le pela `fonte` do SAP.
+    if "banco" in data:
+        add(
+            Finding(
+                "erro",
+                "o json traz o bloco banco, que o plugin recusa: a carta se le da base "
+                "versionada do SAP (bloco fonte). Gere o json de edicao de novo no SAP.",
+                None,
+            )
+        )
+    fonte = data.get("fonte")
+    if isinstance(fonte, dict) and fonte.get("tipo") != "sap":
+        add(Finding("erro", f"fonte de tipo {fonte.get('tipo')!r}: o plugin so le do SAP (tipo 'sap')", None))
+
     # 1. Chaves obrigatorias. Bloqueante no topo/dict; dentro de lista o plugin deixa passar.
     blocking = blocking_missing_keys(data, fields)
     for key_path in sorted(blocking):
@@ -461,20 +476,24 @@ def has_errors(result):
 # ---------------------------------------------------------------------------
 # Comando de exportacao
 # ---------------------------------------------------------------------------
-def build_export_command(setup_env, qgis_dir, tipo, saida, jsons, login, senha,
-                         tiff=False, tiff_sem_grid=False, sem_mascaras=False):
+def build_export_command(setup_env, qgis_dir, tipo, saida, jsons, sap, login=None, senha=None,
+                         tiff=False, tiff_sem_grid=False, sem_mascaras=False, token=None):
     """Linha de comando do setup_env.bat, na ordem que o bat espera.
 
     O 1o argumento serve duas vezes (OSGEO4W_ROOT no bat e pathQgis no standalone), e
-    -j fica por ultimo porque tem nargs='+' e engoliria uma flag seguinte.
+    -j fica por ultimo porque tem nargs='+' e engoliria uma flag seguinte. As credenciais
+    sao do SAP 3.0 (--sap e --login/--senha, ou --token), nao do banco.
     """
     cmd = [
         "cmd", "/c", str(setup_env), str(qgis_dir),
         "-t", str(tipo),
         "-ef", str(saida),
-        "-l", str(login),
-        "-s", str(senha),
+        "--sap", str(sap),
     ]
+    if token:
+        cmd += ["--token", str(token)]
+    else:
+        cmd += ["-l", str(login), "-s", str(senha)]
     if tiff:
         cmd.append("-et")
     if tiff_sem_grid:
@@ -487,9 +506,9 @@ def build_export_command(setup_env, qgis_dir, tipo, saida, jsons, login, senha,
 
 
 def mask_command(cmd):
-    """Mesma linha, com a senha trocada por ***, para poder ser impressa e logada."""
+    """Mesma linha, com a senha e o token trocados por ***, para poder ser impressa e logada."""
     masked = list(cmd)
     for i, token in enumerate(masked[:-1]):
-        if token in ("-s", "--senha", "-ppass", "--proxyPassword"):
+        if token in ("-s", "--senha", "--token", "-ppass", "--proxyPassword"):
             masked[i + 1] = "***"
     return masked

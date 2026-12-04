@@ -48,6 +48,8 @@ from qgis.PyQt.QtWidgets import QLineEdit
 from processing.gui.wrappers import WidgetWrapper
 
 from ...Help.algorithmHelpCreator import HTMLHelpCreator as help
+from ..sap import sessao as sessaoSap
+from ..sap.sessao import ErroSap, SessaoSap
 
 
 class PasswordWrapper(WidgetWrapper):
@@ -69,8 +71,12 @@ class RunRemoteProductExportAlgorithm(QgsProcessingAlgorithm):
     FILE = "FILE"
     TEXT = "TEXT"
     PRODUCT_TYPE = "PRODUCT_TYPE"
-    DB_USER = "DB_USER"
-    DB_PASSWORD = "DB_PASSWORD"
+    # SAP 3.0: o serviço de exportação lê a carta pela base versionada do SAP
+    # com o TOKEN da sessão de quem pede; nenhuma credencial de banco e
+    # nenhuma senha saem desta máquina.
+    SAP_ADDRESS = "SAP_ADDRESS"
+    SAP_USER = "SAP_USER"
+    SAP_PASSWORD = "SAP_PASSWORD"
     PROXY_HOST = "PROXY_HOST"
     PROXY_PORT = "PROXY_PORT"
     PROXY_USER = "PROXY_USER"
@@ -120,11 +126,21 @@ class RunRemoteProductExportAlgorithm(QgsProcessingAlgorithm):
         )
         self.addParameter(
             QgsProcessingParameterString(
-                self.DB_USER, self.tr("Usuário do banco de dados")
+                self.SAP_ADDRESS,
+                self.tr("Servidor do SAP (vazio: o da sessão aberta)"),
+                defaultValue=sessaoSap.servidorLembrado(),
+                optional=True,
+            )
+        )
+        self.addParameter(
+            QgsProcessingParameterString(
+                self.SAP_USER,
+                self.tr("Usuário do SAP (vazio: a sessão aberta no plugin ou no SAP Operador)"),
+                optional=True,
             )
         )
         passwordParameter = QgsProcessingParameterString(
-            self.DB_PASSWORD, self.tr("Senha do usuário do banco de dados")
+            self.SAP_PASSWORD, self.tr("Senha do SAP"), optional=True
         )
         passwordParameter.setMetadata(
             {
@@ -188,8 +204,9 @@ class RunRemoteProductExportAlgorithm(QgsProcessingAlgorithm):
             self.parameterAsString(parameters, self.TEXT, context)
         )
         productType = self.parameterAsEnum(parameters, self.PRODUCT_TYPE, context)
-        dbUser = self.parameterAsString(parameters, self.DB_USER, context)
-        dbPassword = self.parameterAsString(parameters, self.DB_PASSWORD, context)
+        sapServer = self.parameterAsString(parameters, self.SAP_ADDRESS, context)
+        sapUser = self.parameterAsString(parameters, self.SAP_USER, context)
+        sapPassword = self.parameterAsString(parameters, self.SAP_PASSWORD, context)
         proxyHost = self.parameterAsString(parameters, self.PROXY_HOST, context)
         proxyPort = self.parameterAsString(parameters, self.PROXY_PORT, context)
         proxyUser = self.parameterAsString(parameters, self.PROXY_USER, context)
@@ -211,11 +228,18 @@ class RunRemoteProductExportAlgorithm(QgsProcessingAlgorithm):
                 "Invalid Product JSON Parameters! Check the inputs and try again."
             )
 
+        if "banco" in productJsonData:
+            raise QgsProcessingException(
+                "O JSON traz o bloco banco, que não é mais aceito: gere o JSON de edição de novo no SAP (bloco fonte)."
+            )
+        sessao = self.sapSession(sapServer, sapUser, sapPassword)
         inputJSONData = {
             "json": productJsonData,
             "tipo": self.product_type_value_list[productType],
-            "login": dbUser,
-            "senha": dbPassword,
+            # O serviço roda o standalone com --sap e --token: a carta se lê
+            # da base versionada com a identidade de quem pediu.
+            "sap": sessao.servidor,
+            "token": sessao.token(),
             "exportTiff": exportTiff,
             "exportTiffWithoutGrid": exportTiffWithoutGrid,
         }
@@ -229,6 +253,27 @@ class RunRemoteProductExportAlgorithm(QgsProcessingAlgorithm):
             inputJSONData["proxyPassword"] = proxyPassword
 
         return self.runFromJSONData(server, inputJSONData, feedback)
+
+    def sapSession(self, sapServer: str, sapUser: str, sapPassword: str) -> SessaoSap:
+        """A sessão do SAP cujo token vai ao serviço: login com usuário e senha
+        quando dados; senão a sessão aberta (deste plugin ou do SAP Operador
+        conectado ao mesmo servidor)."""
+        from ..sap import provedor as provedorSap
+
+        server = sapServer.strip() or sessaoSap.servidorLembrado()
+        try:
+            if sapUser and sapPassword:
+                if not server:
+                    raise ErroSap("Informe o servidor do SAP.")
+                return sessaoSap.definir(SessaoSap.entrar(server, sapUser, sapPassword))
+            sessao = sessaoSap.atual() or provedorSap.sessaoDoOperador(server)
+        except ErroSap as e:
+            raise QgsProcessingException(f"Login no SAP: {e}")
+        if sessao is None or not sessao.token():
+            raise QgsProcessingException(
+                "Sem sessão no SAP: informe o usuário e a senha do SAP, ou entre no SAP pelo plugin."
+            )
+        return sessao
 
     def runFromJSONData(
         self,

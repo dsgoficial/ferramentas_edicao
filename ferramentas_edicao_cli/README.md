@@ -79,8 +79,10 @@ Do `export`:
   `--ignorar-invalidos` para exportar só as folhas válidas).
 - **`--tipo` é opcional**: sem ele, o `-t` é deduzido do próprio json (e o lote misturado
   é recusado, porque o `standalone.py` leva um `-t` por execução).
-- **Credenciais** por `--login`/`--senha` ou, de preferência, pelas variáveis
-  `FERRAMENTAS_EDICAO_DB_USER` e `FERRAMENTAS_EDICAO_DB_PASSWORD`.
+- **Credenciais do SAP 3.0** (plugin 2.4.0 em diante; a carta se lê da base versionada
+  pelo SAP, e não do banco): `--sap` e `--login`/`--senha` (ou `--token`) ou, de
+  preferência, as variáveis `FERRAMENTAS_EDICAO_SAP_URL`, `FERRAMENTAS_EDICAO_SAP_USER` e
+  `FERRAMENTAS_EDICAO_SAP_PASSWORD` (ou `FERRAMENTAS_EDICAO_SAP_TOKEN`).
 - **Verificação folha a folha** ao final: a mensagem final do plugin só reflete o último
   json do lote, então quem confere é o disco.
 - Flags de saída: `--tiff` (`-et`), `--tiff-sem-grid` (`-etwg`), `--sem-mascaras`

@@ -56,8 +56,13 @@ def setupArgparser():
         type=str,
     )
     parser.add_argument("-j", "--json", default=[], nargs="+")
-    parser.add_argument("-l", "--login", dest="username", required=True)
-    parser.add_argument("-s", "--senha", dest="password", required=True)
+    # Credenciais do SAP 3.0, e não do banco: a carta se lê da base versionada
+    # pelo repasse do SAP (bloco `fonte` do JSON). --token (o de uma sessão já
+    # aberta, como o serviço de exportação remota recebe) dispensa --login/--senha.
+    parser.add_argument("--sap", dest="sap", required=True)
+    parser.add_argument("-l", "--login", dest="username")
+    parser.add_argument("-s", "--senha", dest="password")
+    parser.add_argument("--token", dest="token")
     parser.add_argument("-ph", "--proxyHost", type=str)
     parser.add_argument("-pp", "--proxyPort", type=int)
     parser.add_argument("-pu", "--proxyUser")
@@ -66,7 +71,10 @@ def setupArgparser():
     parser.add_argument("-et", "--exportTiff", action="store_true")
     parser.add_argument("-etwg", "--exportTiffWithoutGrid", action="store_true")
     parser.add_argument("-dam", "--disableAdditionalMasks", action="store_true")
-    return parser.parse_args()
+    args = parser.parse_args()
+    if not args.token and not (args.username and args.password):
+        parser.error("informe o login do SAP (-l/--login e -s/--senha) ou o token (--token)")
+    return args
 
 
 def getInstallationFolder() -> Path:

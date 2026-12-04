@@ -103,8 +103,8 @@
 
 
       <div class="section">
-         <h2>Parâmetros de Conexão</h2>
-         <p>No campo <b>Parâmetros de conexão</b>, o usuário deve fornecer as informações necessárias para que o plugin possa se conectar aos bancos de dados geoespaciais referenciados no arquivo JSON. Isso garante que as camadas de dados sejam carregadas corretamente durante a exportação.</p>
+         <h2>Login no SAP</h2>
+         <p>As camadas da carta são lidas da base versionada do SAP indicada no bloco <b>fonte</b> do JSON, pelo provedor do versionamento. Na primeira exportação o plugin pede o servidor, o usuário e a senha do SAP numa janela própria; com o SAP Operador já conectado ao mesmo servidor, usa a sessão dele. Dentro de uma atividade em execução do mesmo dado de produção, a carta lê o clone da atividade; fora dela, a base só leitura. O plugin não se conecta a banco de dados.</p>
          <hr />
       </div>
 

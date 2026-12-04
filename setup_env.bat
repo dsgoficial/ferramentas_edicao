@@ -1,5 +1,6 @@
 @echo off
-@REM Uso: setup_env.bat "C:\Program Files\QGIS 4.0.0" -l USUARIO -s SENHA -ef "C:\saida" -t "Carta Topografica 2.0" -j "...json" [-et] [-etwg] [-dam]
+@REM Uso: setup_env.bat "C:\Program Files\QGIS 4.0.0" --sap http://SERVIDOR_SAP -l USUARIO_SAP -s SENHA_SAP -ef "C:\saida" -t "Carta Topografica 2.0" -j "...json" [-et] [-etwg] [-dam]
+@REM Login e senha sao do SAP 3.0 (nao do banco); no lugar deles, --token TOKEN usa uma sessao ja aberta.
 @REM O 1o argumento e a pasta de instalacao do QGIS 4 (vira OSGEO4W_ROOT no bat e pathQgis no standalone).
 @REM Ajuste QT_DIR / GRASS_DIR / PYTHON_DIR aos nomes em apps\ da sua instalacao do QGIS 4.
 set OSGEO4W_ROOT=%1

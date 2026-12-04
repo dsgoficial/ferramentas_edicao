@@ -43,7 +43,8 @@ ferramentas_edicao/
 
 ## Padrões Arquiteturais
 
-- **Singleton:** CompositionSingleton, ConnectionSingleton, ExporterSingleton
+- **Singleton:** CompositionSingleton, ExporterSingleton
+- **Leitura pelo SAP 3.0 (2.4.0):** a carta não abre banco nem GeoPackage. `modules/sap/` faz o login no SAP (`sessao.py`, cliente `ferramentas_edicao`), registra a conexão no módulo DONO do provedor `dsgversioning` (`provedor.py`: o SAP Operador pode ter registrado o provedor antes), lê as camadas só leitura pelo bloco `fonte` do JSON (`fonte.py`), recorta pela moldura densificada (`folha.py`) e casa camada com tabela por `camadas.tabelaDaCamada`. `modules/versionamento/` é CÓPIA do módulo do SAP Operador: não edite aqui; recopie por `python .dev/copiar_versionamento.py` e confira por `python tests/versionamento/conferir_copia_versionamento.py`.
 - **Factory:** MapBuilder factories para cada tipo de produto
 - **Strategy:** Builders diferentes (TopoMapBuilder, OrthoMapBuilder, OmMapBuilder)
 - **Composition:** Componentes implementam IComponent (build(), updateComposition())
@@ -52,7 +53,8 @@ ferramentas_edicao/
 ## Dependências
 
 - **QGIS API** (qgis.core, qgis.gui, qgis.PyQt)
-- **DsgTools** (plugin obrigatório - DbFactory, AlgRunner, LayerHandler)
+- **DsgTools** (plugin obrigatório - AlgRunner, LayerHandler)
+- **SAP 3.0** (servidor com o repasse `/api/versionamento/servico`) e `requests`
 - **Python stdlib** (json, os, pathlib, dataclasses, abc)
 
 ## Comandos Úteis

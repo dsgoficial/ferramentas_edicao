@@ -19,7 +19,6 @@ from functools import partial
 from pathlib import Path
 from typing import Dict, List
 from qgis.core import (
-    QgsDataSourceUri,
     QgsFeature,
     QgsPrintLayout,
     QgsVectorLayer,

@@ -157,9 +157,9 @@ CC BY-NC-ND (Atribuição-SemDerivações-SemDerivados)</td>
                 <td>Caminho absoluto para o arquivo MDE.</td>
             </tr>
             <tr>
-                <td class="required">Conexão com Banco de Dados</td>
-                <td>banco</td>
-                <td>Informações da conexão com banco de dados. Exemplo: servidor, porta, nome.</td>
+                <td class="required">Fonte (base versionada do SAP)</td>
+                <td>fonte</td>
+                <td>De onde a carta se lê: tipo ("sap"), repo_id da base, dado_producao_id, srid e modelo {nome, versao}. O SAP preenche no JSON de edição. O bloco banco (servidor, porta, nome) não é mais aceito.</td>
             </tr>
             <tr>
                 <td class="required">Fases de Produção</td>
@@ -218,10 +218,12 @@ CC BY-NC-ND (Atribuição-SemDerivações-SemDerivados)</td>
         "caminho_mde": "E:\\mde\\mosaico_mdt.tif",
         "epsg": "4326"
     },
-    "banco": {
-        "servidor": "localhost",
-        "porta": "5432",
-        "nome": "cartatopografica_50k_31982_edgv3pro"
+    "fonte": {
+        "tipo": "sap",
+        "repo_id": "6f1c2d3e-0000-4000-8000-000000000000",
+        "dado_producao_id": 12,
+        "srid": 31982,
+        "modelo": {"nome": "EDGV Topo 2.0", "versao": "0.20.0"}
     },
     "fases": [
         {

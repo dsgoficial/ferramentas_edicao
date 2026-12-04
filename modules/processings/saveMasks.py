@@ -29,6 +29,7 @@ from qgis.core import (
 from qgis.PyQt.QtCore import QCoreApplication
 
 from ...Help.algorithmHelpCreator import HTMLHelpCreator as help
+from ..sap.camadas import tabelaDaCamada
 
 # Reusa a MESMA enumeração de símbolos do loadmasks, para que a (symbolKey,
 # indexPath) gravada aqui seja exatamente a que o loadmasks resolve na carga.
@@ -90,7 +91,7 @@ class SaveMasks(QgsProcessingAlgorithm):
         for layer in layers:
             if not layer.type() == QgsMapLayer.LayerType.VectorLayer:
                 continue
-            layerName = layer.dataProvider().uri().table()
+            layerName = tabelaDaCamada(layer)
             labels = layer.labeling()
             if not labels:
                 continue
@@ -214,7 +215,7 @@ class SaveMasks(QgsProcessingAlgorithm):
             # Fallback: hack histórico — QGIS anexa "_{uuid}" (37 chars) a IDs de layer.
             return mapLayerId[:-37] if len(mapLayerId) > 37 else None
         try:
-            return layer.dataProvider().uri().table()
+            return tabelaDaCamada(layer)
         except AttributeError:
             return None
 

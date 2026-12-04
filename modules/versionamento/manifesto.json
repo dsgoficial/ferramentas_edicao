@@ -1,0 +1,34 @@
+{
+ "alteracoes_nao_commitadas": [
+  "camadas.py",
+  "campo.py",
+  "client.py",
+  "conflitos/",
+  "painel.py",
+  "provider.py",
+  "sapcampo.py"
+ ],
+ "arquivos": {
+  "__init__.py": "c5404729a5df3646ce071bdfb7fd5e343f5cc7d7454082cc2b04f9a205fcd7a5",
+  "camadas.py": "1a695555625d7dee130449bee1dde43a851e6c69b27d52266710583833ec218d",
+  "campo.py": "77141e51b8597e8d6b90802cc9bfce317bdc2953f9ef6eb43c814b978fff6f25",
+  "client.py": "c88274c09abb56a0daf5a05351f926b2a0e04fcceacc0dd32b25502e7d60dde5",
+  "compat.py": "ed986f1d80d1f9554a16baa90046180d20cff78115b73d6242b3ef7dc8e45542",
+  "conflitos/__init__.py": "bdbef9bb095cead523d5ca4d8abe1aed5ee5f7f4e578ef20c2db4a3cab1fab98",
+  "conflitos/atividade.py": "1817a7ef5314bc1761c9a6d0ce1f815c1c90997ff43dcc8dde4aa86583e42b42",
+  "conflitos/dialogo.py": "9de5e36b4fa698bd962bc25dc3f9ad7401c411026f6b303c1328d15f7df8476b",
+  "conflitos/mapa.py": "0d91c44998c24975d5853537ccac84db429cb2aeee87a1728a20b0e4457887ad",
+  "conflitos/nucleo.py": "a5a5272aa461faca3d914c966354314b9cc72e874b69292ffa724d491d2e761f",
+  "feature_page.py": "40c821eb6e0d36326a2f274fa380186107fef46672ada9ff4ff807987517f723",
+  "model.py": "e5643b44189274cbc543f819d3bbea110b3bf16b928ad63881c1bf7bea3dcf6d",
+  "native_cache.py": "82a72960971ab7f6fc0694710eb6f61048c28b39af1186e78dca4778ef717a34",
+  "painel.py": "edd4b6a559834985d8bee32bf3b84ca6f524ccc13f2063040bad9e563f85bcdf",
+  "provider.py": "e67f5da2808dee94f21ff70087b99869b581b8baffea0a5be59ffd7458e26452",
+  "regras.py": "5ce55802f0b6f3b6220890ef2361e8e3fc7da9017f71f6921a648f3c81e95c06",
+  "sapcampo.py": "cf0f8d6061b3067169963799ee6d68a81412170aa56662b806bab6040ccd090d",
+  "validation.py": "72adbc1396290ead1cc3035e72580797e42de46af28d10b307a1201762a902f4",
+  "values.py": "f936ef3bfa0c9f479b37382051cb660c7b9b5318d2b535486c056313c7b3189d"
+ },
+ "commit_operador": "cb8d8448fb45cb25f23d89a9e74fc974d9c6f2ca",
+ "origem": "SAP_Operador/modules/versionamento"
+}

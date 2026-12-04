@@ -179,41 +179,47 @@
     <widget class="QLineEdit" name="input_epsg"/>
    </item>
    <item>
-    <widget class="QLabel" name="label_banco_configuracao">
+    <widget class="QLabel" name="label_fonte_configuracao">
      <property name="text">
-      <string>Configurações do Banco de Dados (Obrigatório) - servidor, porta e nome</string>
+      <string>Fonte: base versionada do SAP (Obrigatório) - repo_id da base, dado de produção, SRID, modelo e versão do modelo (o SAP preenche no JSON de edição)</string>
+     </property>
+     <property name="wordWrap">
+      <bool>true</bool>
      </property>
     </widget>
    </item>
    <item>
-    <widget class="QTableWidget" name="bancoTable">
+    <widget class="QTableWidget" name="fonteTable">
      <property name="rowCount">
       <number>1</number>
      </property>
      <property name="columnCount">
-      <number>3</number>
-     </property>
-     <property name="horizontalHeaderLabels" stdset="0">
-      <stringlist>
-       <string>Servidor</string>
-       <string>Porta</string>
-       <string>Nome do Banco</string>
-      </stringlist>
+      <number>5</number>
      </property>
      <row/>
      <column>
       <property name="text">
-       <string>Servidor</string>
+       <string>Base (repo_id)</string>
       </property>
      </column>
      <column>
       <property name="text">
-       <string>Porta</string>
+       <string>Dado de produção</string>
       </property>
      </column>
      <column>
       <property name="text">
-       <string>Nome do Banco</string>
+       <string>SRID</string>
+      </property>
+     </column>
+     <column>
+      <property name="text">
+       <string>Modelo</string>
+      </property>
+     </column>
+     <column>
+      <property name="text">
+       <string>Versão do modelo</string>
       </property>
      </column>
     </widget>
