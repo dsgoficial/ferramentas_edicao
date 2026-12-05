@@ -111,8 +111,17 @@ def _nome(caminho):
 
 
 def _leitura(caminho):
-    """Leitura que não muda os bytes do arquivo (o SHA-256 dele é conferido depois)."""
+    """Leitura que não muda os bytes do arquivo (o SHA-256 dele é conferido depois)
+    nem deixa arquivo ao lado dele.
+
+    Sem `-wal`, `-shm` nem `-journal` ao lado, tudo o que foi gravado está no
+    arquivo principal e ninguém o tem aberto em WAL: a leitura é `immutable`. A
+    conexão `mode=ro` num GeoPackage em modo WAL (o do serviço) CRIA o `-wal` e o
+    `-shm` e, só de leitura, não os apaga ao fechar: o "Preparar campo", que relê
+    a `sap_campo` como prova da escrita, entregava a pasta com os dois ao lado."""
     uri=Path(caminho).resolve().as_uri()
+    if not any(os.path.exists(str(caminho)+sufixo) for sufixo in ('-wal','-shm','-journal')):
+        return sqlite3.connect(uri+'?immutable=1',uri=True)
     try:
         db=sqlite3.connect(uri+'?mode=ro',uri=True,timeout=5)
         db.execute('SELECT 1 FROM sqlite_master LIMIT 1')

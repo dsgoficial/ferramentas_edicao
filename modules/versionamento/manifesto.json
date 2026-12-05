@@ -17,10 +17,10 @@
   "painel.py": "edd4b6a559834985d8bee32bf3b84ca6f524ccc13f2063040bad9e563f85bcdf",
   "provider.py": "e67f5da2808dee94f21ff70087b99869b581b8baffea0a5be59ffd7458e26452",
   "regras.py": "5ce55802f0b6f3b6220890ef2361e8e3fc7da9017f71f6921a648f3c81e95c06",
-  "sapcampo.py": "cf0f8d6061b3067169963799ee6d68a81412170aa56662b806bab6040ccd090d",
+  "sapcampo.py": "566dd2b42fce2fca253f93be50ca63a25b69d4032250458d032f799ab6bd6e1b",
   "validation.py": "72adbc1396290ead1cc3035e72580797e42de46af28d10b307a1201762a902f4",
   "values.py": "f936ef3bfa0c9f479b37382051cb660c7b9b5318d2b535486c056313c7b3189d"
  },
- "commit_operador": "b7b8c5d7ac998e5aec65ce1a5ba5c8decc4ec65a",
+ "commit_operador": "42488a69119fb71d2533103fde764b3c6e58286f",
  "origem": "SAP_Operador/modules/versionamento"
 }
