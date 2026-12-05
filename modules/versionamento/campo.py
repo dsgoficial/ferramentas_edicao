@@ -470,7 +470,18 @@ def aplicarAcoes(layers,acoes):
 def nomeNosMenus(layer):
     """Nome com que o menu de aquisição do DsgTools acha uma camada `ogr`
     (`Modules/qgis/controllers/qgisCtrl.py`, getVectorLayersByName): a tabela do
-    endereço do arquivo, que no GeoPackage de campo é a `f_<hash>` da classe."""
+    endereço do arquivo, que no GeoPackage de campo é a `f_<hash>` da classe.
+
+    O DsgTools com `core/Utils/layerIdentity.py` (dev de 2026-12-03) lê a classe
+    da propriedade PROPRIEDADE_CAMPO e acha a camada pelo nome dela, e não mais
+    pela `f_<hash>`: o nome sai dele, para os dois nunca divergirem. Sem esse
+    módulo, o DsgTools anterior, que casa pela tabela do endereço."""
+    try:
+        from DsgTools.core.Utils.layerIdentity import layerTableName
+    except ImportError:
+        layerTableName=None
+    if layerTableName is not None:
+        return layerTableName(layer) or layer.name()
     nome=layer.dataProvider().uri().uri().split('|')[-1].split('=')[-1][1:-1]
     return nome or layer.name()
 

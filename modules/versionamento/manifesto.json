@@ -1,17 +1,9 @@
 {
- "alteracoes_nao_commitadas": [
-  "camadas.py",
-  "campo.py",
-  "client.py",
-  "conflitos/",
-  "painel.py",
-  "provider.py",
-  "sapcampo.py"
- ],
+ "alteracoes_nao_commitadas": [],
  "arquivos": {
   "__init__.py": "c5404729a5df3646ce071bdfb7fd5e343f5cc7d7454082cc2b04f9a205fcd7a5",
   "camadas.py": "1a695555625d7dee130449bee1dde43a851e6c69b27d52266710583833ec218d",
-  "campo.py": "77141e51b8597e8d6b90802cc9bfce317bdc2953f9ef6eb43c814b978fff6f25",
+  "campo.py": "b7a8a9f23844abe1886b179ef63a652e1e8496bb26788d411f940ed776ce6300",
   "client.py": "c88274c09abb56a0daf5a05351f926b2a0e04fcceacc0dd32b25502e7d60dde5",
   "compat.py": "ed986f1d80d1f9554a16baa90046180d20cff78115b73d6242b3ef7dc8e45542",
   "conflitos/__init__.py": "bdbef9bb095cead523d5ca4d8abe1aed5ee5f7f4e578ef20c2db4a3cab1fab98",
@@ -29,6 +21,6 @@
   "validation.py": "72adbc1396290ead1cc3035e72580797e42de46af28d10b307a1201762a902f4",
   "values.py": "f936ef3bfa0c9f479b37382051cb660c7b9b5318d2b535486c056313c7b3189d"
  },
- "commit_operador": "cb8d8448fb45cb25f23d89a9e74fc974d9c6f2ca",
+ "commit_operador": "b7b8c5d7ac998e5aec65ce1a5ba5c8decc4ec65a",
  "origem": "SAP_Operador/modules/versionamento"
 }
