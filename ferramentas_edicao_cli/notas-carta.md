@@ -28,9 +28,11 @@ de gastar a operação cara.
 - **Faltar uma lista obrigatória inteira** (um json sem `fases`, por exemplo) levanta
   `KeyError` dentro do próprio relator de erro do plugin, no lugar da mensagem. Por isso
   a validação local usa `.get` e diz qual chave falta.
-- **`licenca_produto` não é checada de fato.** A comparação existe em
-  `jsonStructure.validate_keys`, mas só roda para chave obrigatória, e essa é opcional:
-  valor inválido passa e vira selo errado na folha. Daí ser **aviso**, não erro.
+- **`licenca_produto` fora das aceitas recusa a folha.** É opcional, mas quando vem tem
+  de ser um dos valores de `jsonStructure.LICENCAS_ACEITAS`, comparado exatamente (um
+  espaço a mais recusa): o plugin recusa nos dois modos (`validate_licenca`), porque
+  qualquer outro valor cairia no quadro de direitos padrão e sairia com a licença errada
+  na folha. Por isso é **erro** aqui também.
 - **`caminho_mde` é resolvido como está ESCRITO** (`os.path.exists` na string literal).
   UNC com UMA barra (`\servidor\...` em vez de `\\servidor\...`) não resolve, e o plugin
   espera 5 s antes de desistir. Espaço no caminho também reprova.

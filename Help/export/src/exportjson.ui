@@ -94,12 +94,29 @@
    <item>
     <widget class="QLabel" name="label_licenciamento">
      <property name="text">
-      <string>Licenciamento Produto (Opcional) - Ex.: &quot;CC-BY-SA 4.0&quot; ou &quot;CC-BY-NC-SA 4.0&quot;</string>
+      <string>Licença do Produto (Opcional) - vazio grava o JSON sem a licença</string>
      </property>
     </widget>
    </item>
    <item>
-    <widget class="QLineEdit" name="input_licenciamento"/>
+    <!-- Lista fechada: os valores de config/jsonStructure.py LICENCAS_ACEITAS; o vazio grava sem a chave licenca_produto -->
+    <widget class="QComboBox" name="input_licenciamento">
+     <item>
+      <property name="text">
+       <string/>
+      </property>
+     </item>
+     <item>
+      <property name="text">
+       <string>CC-BY-SA 4.0</string>
+      </property>
+     </item>
+     <item>
+      <property name="text">
+       <string>CC-BY-NC-SA 4.0</string>
+      </property>
+     </item>
+    </widget>
    </item>
    <item>
     <widget class="QLabel" name="label_nome">

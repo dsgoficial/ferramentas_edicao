@@ -1014,11 +1014,37 @@ def validate_fonte(input_dict: dict) -> str:
     return ""
 
 
+# As licenças que a carta sabe imprimir: cada uma tem o seu quadro de direitos de
+# reprodução em factories/compositionSingleton.py (licenseDict), o "CC-BY-SA 4.0" no
+# reproductionRights.qpt e o "CC-BY-NC-SA 4.0" no reproductionRights_CC-BY-SA_4_0.qpt
+# (o texto e o selo NãoComercial). Qualquer outro valor cai no quadro padrão em
+# silêncio e sai com a licença errada na folha. O controle_acervo (SAP 3.0) aceita os
+# mesmos dois valores (metadado_schema.js e metadado_ctrl.js, LICENCAS_VALIDAS).
+LICENCAS_ACEITAS = ("CC-BY-SA 4.0", "CC-BY-NC-SA 4.0")
+
+
+def validate_licenca(input_dict: dict) -> str:
+    """'' quando `licenca_produto` está ausente (ou nula) ou é uma de
+    LICENCAS_ACEITAS, comparada exatamente; senão, a mensagem com o valor recebido
+    e os aceitos. Vale nos dois modos: o JSON de arquivo e o que vem do SAP 3.0."""
+    licenca = input_dict.get("licenca_produto")
+    if licenca is None or licenca in LICENCAS_ACEITAS:
+        return ""
+    aceitas = " ou ".join(f'"{valor}"' for valor in LICENCAS_ACEITAS)
+    return (
+        f"Licença inválida no JSON de edição: licenca_produto veio {licenca!r}, "
+        f"e os únicos valores aceitos são {aceitas}. Corrija a licença e tente novamente."
+    )
+
+
 def validate_dict(input_dict: dict, product_type: str, origem: str = ORIGEM_ARQUIVO) -> bool:
     if origem == ORIGEM_SAP:
         if validate_fonte(input_dict):
             return False
     elif validate_arquivo(input_dict):
+        return False
+    # A licença é opcional, mas quando vem tem de ser uma das que a carta imprime.
+    if validate_licenca(input_dict):
         return False
     # Validação das chaves obrigatórias gerais
     if not validate_keys(
@@ -1090,11 +1116,6 @@ def validate_keys(input_dict: dict, required=True, reference_schema=None) -> boo
         if key == "inom" and "center" in input_dict:
             continue
         if key not in input_dict:
-            return False
-        if key == "licenca_produto" and item[key] not in [
-            "CC-BY-SA 4.0",
-            "CC-BY-NC-SA 4.0",
-        ]:
             return False
         if item["type"] not in (dict, list):
             continue

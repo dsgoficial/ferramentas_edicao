@@ -506,18 +506,16 @@ class MapBuildController(MapBuildControllerUtils):
                     self._reportError(is_headless, f"{arquivoError} ({jsonPath})")
                     exportResult = False
                     continue
+            # Nos dois modos: licença presente fora das aceitas sairia com o quadro
+            # de direitos padrão, ou seja, a licença errada impressa na folha.
+            licencaError = jsonStructure.validate_licenca(jsonData)
+            if licencaError != "":
+                self._reportError(is_headless, f"{licencaError} ({jsonPath})")
+                exportResult = False
+                continue
             if not self.debugMode and not jsonStructure.validate_dict(
                 jsonData, product_type=jsonData["tipo_produto"], origem=origem
             ):
-                if "licenca_produto" in jsonData and jsonData[
-                    "licenca_produto"
-                ] not in ["CC-BY-SA 4.0", "CC-BY-NC-SA 4.0"]:
-                    self._reportError(
-                        is_headless,
-                        """Licença inválida no json. Os únicos valores possíveis aceitos são "CC-BY-SA 4.0" ou "CC-BY-NC-SA 4.0" """
-                        "Corrija o json e tente novamente.",
-                        """Licença inválida no json. Os únicos valores possíveis aceitos são "CC-BY-SA 4.0" ou "CC-BY-NC-SA 4.0" """,
-                    )
                 missingKeySet = jsonStructure.find_missing_required_keys_on_dict(
                     jsonData, product_type=jsonData["tipo_produto"], origem=origem
                 )
