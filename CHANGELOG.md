@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2.3.17
+
+Correção de bug (exportação, todos os produtos):
+- licenca_produto não era conferida: a comparação com as licenças aceitas lia o schema em vez do JSON e só rodava para chave obrigatória, e a licença é opcional. Qualquer texto passava e a folha saía com o quadro de direitos padrão (CC-BY-SA 4.0), inclusive a que pedia CC-BY-NC-SA 4.0 com um espaço a mais. Passa a recusar a folha quando a licença vem e não é exatamente "CC-BY-SA 4.0" ou "CC-BY-NC-SA 4.0", com o valor recebido e os aceitos na mensagem; ausente continua aceita. O validate da ferramentas_edicao_cli passa a tratar a licença inválida como erro, não mais como aviso.
+- Formulário "Criar Arquivo JSON": a licença era texto livre e passa a lista fechada com o vazio, "CC-BY-SA 4.0" (o padrão) e "CC-BY-NC-SA 4.0"; o vazio grava o JSON sem a chave licenca_produto. A ajuda do JSON (config_json.html) dava a chave licenciamento_produto, que a exportação ignora, e licenças CC que a carta não imprime: passa a dar licenca_produto, opcional, com os dois valores aceitos.
+
 ## 2.3.16
 
 Mudança de comportamento (todos os produtos, exportação do PDF):

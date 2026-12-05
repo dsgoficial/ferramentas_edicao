@@ -313,14 +313,14 @@ def validate_carta(path, data, contract, tipo=None, saida=None, tiff=False, tiff
     for key_path, value in find_placeholders(data):
         add(Finding("erro", f"placeholder nao preenchido em {key_path}: {value}", None))
 
-    # 3. Licenca. O plugin NAO bloqueia (a checagem dele so roda para chave obrigatoria,
-    #    e licenca_produto e opcional), mas o valor errado vira selo errado na folha.
+    # 3. Licenca (validate_licenca: bloqueia). Opcional, mas quando vem tem de ser uma
+    #    de LICENCAS_ACEITAS, comparada exatamente; ausente ou nula passa.
     licenca = data.get("licenca_produto")
     if licenca is not None and licenca not in contract["licencas"]:
         add(
             Finding(
-                "aviso",
-                f"licenca_produto '{licenca}' fora dos valores aceitos "
+                "erro",
+                f"licenca_produto {licenca!r} fora dos valores aceitos "
                 f"({' | '.join(contract['licencas'])})",
                 contract_of("licenca_produto"),
             )

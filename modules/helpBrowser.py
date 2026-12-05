@@ -262,7 +262,7 @@ class HelpBrowser:
         layout = QVBoxLayout(json_form_dialog)
         layout.addWidget(scroll_area)
 
-        form_content.input_licenciamento.setText("CC-BY-SA 4.0")
+        form_content.input_licenciamento.setCurrentText("CC-BY-SA 4.0")
         form_content.input_edicao.setText("1-DSG")
 
         wire_export_form(

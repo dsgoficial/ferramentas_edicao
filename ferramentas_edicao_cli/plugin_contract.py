@@ -132,22 +132,13 @@ def national_only_products():
 
 
 def license_values():
-    """Valores aceitos de licenca_produto, extraidos do proprio teste que os usa."""
-    where = "config/jsonStructure.py:validate_keys"
-    for node in ast.walk(_tree(*JSON_STRUCTURE_SRC)):
-        if not isinstance(node, ast.If):
-            continue
-        marks = {c.value for c in ast.walk(node.test) if isinstance(c, ast.Constant)}
-        if "licenca_produto" not in marks:
-            continue
-        for cmp_node in ast.walk(node.test):
-            if isinstance(cmp_node, ast.Compare) and any(
-                isinstance(op, ast.NotIn) for op in cmp_node.ops
-            ):
-                values = _literal(cmp_node.comparators[0], where)
-                if isinstance(values, list) and all(isinstance(v, str) for v in values):
-                    return values
-    raise ContractError(f"nao achei a lista de licencas validas em {where}")
+    """Valores aceitos de licenca_produto: a tupla LICENCAS_ACEITAS de
+    config/jsonStructure.py, a mesma que validate_licenca usa para recusar a folha."""
+    where = "config/jsonStructure.py:LICENCAS_ACEITAS"
+    values = _literal(_module_assign(_tree(*JSON_STRUCTURE_SRC), "LICENCAS_ACEITAS", where), where)
+    if not isinstance(values, (list, tuple)) or not values or not all(isinstance(v, str) for v in values):
+        raise ContractError(f"{where} nao e uma lista de textos")
+    return list(values)
 
 
 # ---------------------------------------------------------------------------

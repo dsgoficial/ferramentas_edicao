@@ -329,12 +329,33 @@ class TestValidacaoCompleta(unittest.TestCase):
         resultado = self.validar(self.carta_valida(), tipo="Carta Ortoimagem 3.0")
         self.assertTrue(any("nao casa" in m for m in self.mensagens(resultado)))
 
-    def test_licenca_invalida_e_aviso_nao_erro(self):
-        data = self.carta_valida()
-        data["licenca_produto"] = "CC-BY 4.0"
-        resultado = self.validar(data)
-        self.assertFalse(carta.has_errors(resultado))
-        self.assertTrue(any("licenca_produto" in m for m in self.mensagens(resultado, "aviso")))
+    def test_licenca_invalida_e_erro(self):
+        # O plugin recusa a folha (jsonStructure.validate_licenca), entao a CLI tambem.
+        for invalida in ("CC-BY 4.0", "CC-BY-NC-SA 4.0 ", "cc-by-sa 4.0"):
+            data = self.carta_valida()
+            data["licenca_produto"] = invalida
+            resultado = self.validar(data)
+            self.assertTrue(carta.has_errors(resultado), invalida)
+            self.assertTrue(
+                any(repr(invalida) in m for m in self.mensagens(resultado, "erro")), invalida
+            )
+
+    def test_licenca_ausente_ou_aceita_passa(self):
+        self.assertEqual(self.contrato["licencas"], ["CC-BY-SA 4.0", "CC-BY-NC-SA 4.0"])
+        for valor in [None, *self.contrato["licencas"]]:
+            data = self.carta_valida()
+            if valor is None:
+                data.pop("licenca_produto", None)
+            else:
+                data["licenca_produto"] = valor
+            resultado = self.validar(data)
+            self.assertFalse(
+                any(
+                    "licenca_produto" in m
+                    for m in self.mensagens(resultado) + self.mensagens(resultado, "aviso")
+                ),
+                valor,
+            )
 
     def test_colisao_com_arquivo_existente(self):
         with tempfile.TemporaryDirectory() as saida:

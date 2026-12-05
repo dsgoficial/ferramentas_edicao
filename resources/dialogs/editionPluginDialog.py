@@ -415,7 +415,7 @@ class EditionPluginDialog(QtWidgets.QDialog, FORM_CLASS):
         layout.addWidget(scroll_area)
 
         # Valores padrão
-        form_content.input_licenciamento.setText("CC-BY-SA 4.0")
+        form_content.input_licenciamento.setCurrentText("CC-BY-SA 4.0")
         form_content.input_edicao.setText("1-DSG")
 
         # Conecta os botões do formulário e ajusta a visibilidade por produto
