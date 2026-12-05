@@ -299,8 +299,11 @@ class MapEdit(QObject):
         except Exception:
             pass
         project=QgsProject.instance()
-        project.addMapLayer(self.layer)
+        # O snapping de antes é lido ANTES de pôr a camada no projeto: o QGIS acrescenta
+        # toda camada nova à configuração de snapping, e a cópia lida depois traria a
+        # camada temporária de volta em `close`, já removida do projeto.
         self.previous_snapping=project.snappingConfig()
+        project.addMapLayer(self.layer)
         self.snap_layers=[layer for layer in snap_layers if layer is not None]
         self._configure_snapping()
         self.layer.startEditing()

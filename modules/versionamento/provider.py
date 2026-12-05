@@ -1472,8 +1472,11 @@ class DsgVersioningProvider(QgsVectorDataProvider):
                 raise LocalRefusal('Salvamento recusado antes de enviar; nada foi gravado. '+' '.join(problems[:20])+
                                    (' E mais '+str(len(problems)-20)+' problema(s).' if len(problems)>20 else ''),violations=found)
             self._settle_overlaps(layer,planned)
-            self._send_batch(connection,self._save.actor,planned)
+            sent=self._send_batch(connection,self._save.actor,planned)
             self._save.sent=True
+            # Salvamento gravado pelo gancho, o caminho de todo commit pela tela do QGIS: o
+            # plugin pede de novo a divergência com o bloco (obra F4), como em `_send`.
+            if sent is not None: events.saveReport.emit(self._uri,'saved','Salvamento gravado.')
             return
         except ServiceError as error:
             self._violations=list(error.violations)

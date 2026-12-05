@@ -9,18 +9,18 @@
   "conflitos/__init__.py": "bdbef9bb095cead523d5ca4d8abe1aed5ee5f7f4e578ef20c2db4a3cab1fab98",
   "conflitos/atividade.py": "1817a7ef5314bc1761c9a6d0ce1f815c1c90997ff43dcc8dde4aa86583e42b42",
   "conflitos/dialogo.py": "4d4d454e1512b8c26df2998a253be9f06e44c93327b1a87a34b0d643f34e4741",
-  "conflitos/mapa.py": "0d91c44998c24975d5853537ccac84db429cb2aeee87a1728a20b0e4457887ad",
+  "conflitos/mapa.py": "a96e685ec237c227c93b43a22dd7c2936f8d43b168c13999ce6a7f581e65573c",
   "conflitos/nucleo.py": "a5a5272aa461faca3d914c966354314b9cc72e874b69292ffa724d491d2e761f",
   "feature_page.py": "34c6c47ca1c472b6849e8ecedd5d7e8183381dd1a9917a8642968576a91efb4e",
   "model.py": "e5643b44189274cbc543f819d3bbea110b3bf16b928ad63881c1bf7bea3dcf6d",
   "native_cache.py": "82a72960971ab7f6fc0694710eb6f61048c28b39af1186e78dca4778ef717a34",
   "painel.py": "45ccc86386a42755031aee79516bcea14bdda9b409d7672dc4081d6cd6d4b646",
-  "provider.py": "5e56d2e98e4e501d22cc82b06aa01f0d92819614196ee01346d3d97194b2cc4a",
+  "provider.py": "33a0c6d3b816a1c396fa9c74367dc214fc682f042e5a5fa5f568ca146e72be98",
   "regras.py": "5ce55802f0b6f3b6220890ef2361e8e3fc7da9017f71f6921a648f3c81e95c06",
   "sapcampo.py": "566dd2b42fce2fca253f93be50ca63a25b69d4032250458d032f799ab6bd6e1b",
   "validation.py": "72adbc1396290ead1cc3035e72580797e42de46af28d10b307a1201762a902f4",
   "values.py": "f936ef3bfa0c9f479b37382051cb660c7b9b5318d2b535486c056313c7b3189d"
  },
- "commit_operador": "d91487456189b9d401b73bf39fa74a22993eacc7",
+ "commit_operador": "8d54694295a5c5441302e9c3f05cf630c65ea412",
  "origem": "SAP_Operador/modules/versionamento"
 }
