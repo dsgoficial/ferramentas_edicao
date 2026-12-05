@@ -26,6 +26,10 @@ SERVICE_ROUTE='/api/versionamento/servico'
 # error.rs, `REQUEST_REUSED`): o serviço recusa para não gravar em dobro, e
 # nada foi gravado. Repetir com o mesmo identificador daria a mesma recusa.
 REQUEST_REUSED='request_reused'
+# Teto de uma resposta JSON: uma geometria no teto do serviço (32 MiB de WKB)
+# vem em base64 (42,7 MB) pela rota da geometria de um item, um lado por pedido;
+# o repasse do SAP lê até 64 MiB de uma resposta nomeada.
+RESPONSE_BYTES=64*1024*1024
 REQUEST_REUSED_TEXT=('O serviço recusou o pedido porque o identificador dele já tinha sido usado com outro conteúdo '
                      '(é a proteção contra gravar em dobro). Nada foi gravado. Repita a ação: o plugin manda um '
                      'identificador novo.')
@@ -88,6 +92,11 @@ class Client:
         self._token=token
         self._reauth=reauth
         self.binary_features=False
+        # Orçamento da página binária (decisão de 2026-12-05): a de várias
+        # feições e a de uma feição só, no teto de uma geometria, como o
+        # `/info` anuncia; sem anúncio (serviço anterior), 2 MiB nas duas.
+        self.page_bytes=self.feature_page_bytes=2097152
+        self.feature_vertices=None
 
     @property
     def token(self):
@@ -114,8 +123,8 @@ class Client:
                             headers=self._headers({'Content-Type':'application/json'}))
             try:
                 with urlopen(request,timeout=timeout) as response:
-                    content=response.read(32*1024*1024+1)
-                    if len(content)>32*1024*1024:
+                    content=response.read(RESPONSE_BYTES+1)
+                    if len(content)>RESPONSE_BYTES:
                         raise ServiceError('Resposta excede orçamento do cliente; reduza a página.')
                     return content.decode('utf-8')
             except HTTPError as error:
@@ -128,7 +137,15 @@ class Client:
     def request(self,path,body=None,method=None):
         text=None if body is None else json.dumps(body,ensure_ascii=False,allow_nan=False)
         result=json.loads(self.request_text(path,text,method))
-        if path=='/info': self.binary_features='features_dsgp1' in result.get('capabilities',[])
+        if path=='/info':
+            self.binary_features='features_dsgp1' in result.get('capabilities',[])
+            limits=result.get('limits') if isinstance(result.get('limits'),dict) else {}
+            def positive(key,default):
+                value=limits.get(key)
+                return value if type(value) is int and value>0 else default
+            self.page_bytes=positive('binary_page_bytes',2097152)
+            self.feature_page_bytes=max(self.page_bytes,positive('binary_feature_bytes',self.page_bytes))
+            self.feature_vertices=positive('geometry_vertices',None)
         return result
 
     def feature_page(self,path,materialize_geometry=True):
@@ -146,14 +163,17 @@ class Client:
                 with urlopen(request,timeout=30) as response:
                     if response.headers.get_content_type()!=MEDIA_TYPE:
                         raise ServiceError('Tipo de página incompatível com o serviço.')
-                    content=response.read(2097153)
-                    if len(content)>2097152: raise ServiceError('Página binária excede orçamento do cliente.')
+                    # Uma feição acima do orçamento da página vem sozinha, até o teto anunciado.
+                    budget=self.feature_page_bytes
+                    content=response.read(budget+1)
+                    if len(content)>budget: raise ServiceError('Página binária excede orçamento do cliente.')
                     coding=response.headers.get('Content-Encoding','identity')
                     if coding=='gzip':
-                        with gzip.GzipFile(fileobj=io.BytesIO(content)) as stream: content=stream.read(2097153)
+                        with gzip.GzipFile(fileobj=io.BytesIO(content)) as stream: content=stream.read(budget+1)
                     elif coding!='identity': raise ServiceError('Codificação HTTP não suportada pelo cliente.')
-                    if len(content)>2097152: raise ServiceError('Página descomprimida excede orçamento do cliente.')
-                    return decode(content,values.loads,materialize_geometry)
+                    if len(content)>budget: raise ServiceError('Página descomprimida excede orçamento do cliente.')
+                    return decode(content,values.loads,materialize_geometry,self.page_bytes,
+                                  self.feature_page_bytes,self.feature_vertices)
             except HTTPError as error:
                 if attempt==0 and self._retry(error): continue
                 message,code,_=_refusal(error)

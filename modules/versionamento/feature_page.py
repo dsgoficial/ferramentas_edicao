@@ -3,14 +3,28 @@
 Offsets and sizes are checked before reconstructing any feature. This first
 adapter keeps the provider's established JSON value contract; WKB is returned
 alongside it for caches which can consume it directly.
+
+Budget (teto de vértices, decisão do chefe de 2026-12-05): a page of several
+features holds at most `max_bytes` and `PAGE_VERTICES`; a page of ONE feature
+(the service sends a feature that does not fit next to others alone) holds
+up to `max_feature_bytes` and `max_feature_vertices`, the ceiling of one
+geometry the service announces in `/info` (`binary_feature_bytes`,
+`geometry_vertices`). Before, a feature above 1 MiB of WKB refused its page
+in the service and the client, and the layer stayed empty.
 """
 import json
 import math
 import re
 import struct
+from itertools import accumulate
 
 MEDIA_TYPE = 'application/vnd.dsg.features.v1'
 TYPES = [None, 'Point', 'LineString', 'Polygon', 'MultiPoint', 'MultiLineString', 'MultiPolygon']
+# Budget of a page of several features (the service's `binary_page_bytes`,
+# `binary_page_vertices`), and the default of a page of one feature when the
+# service announces no ceiling (an earlier service: the same budget).
+PAGE_BYTES = 2097152
+PAGE_VERTICES = 100000
 
 
 def _strict_json(text):
@@ -19,25 +33,30 @@ def _strict_json(text):
     return json.loads(text,parse_constant=reject)
 
 
-def decode(data, parse_attributes=_strict_json, materialize_geometry=True):
+def decode(data, parse_attributes=_strict_json, materialize_geometry=True, max_bytes=PAGE_BYTES,
+           max_feature_bytes=None, max_feature_vertices=None):
     try:
-        return _decode(data,parse_attributes,materialize_geometry)
+        return _decode(data,parse_attributes,materialize_geometry,max_bytes,
+                       max(max_bytes,max_feature_bytes or max_bytes),max(PAGE_VERTICES,max_feature_vertices or PAGE_VERTICES))
     except (KeyError,TypeError,IndexError,OverflowError,struct.error,AttributeError,RecursionError) as error:
         raise ValueError('Página binária inválida ou incompatível.') from error
 
 
-def _decode(data, parse_attributes, materialize_geometry):
+def _decode(data, parse_attributes, materialize_geometry, max_bytes, max_feature_bytes, max_feature_vertices):
     def require(condition):
         if not condition:
             raise ValueError('Página binária inválida ou incompatível.')
 
-    require(8 <= len(data) <= 2097152 and data[:4] == b'DSGP')
+    require(8 <= len(data) <= max_feature_bytes and data[:4] == b'DSGP')
     length, = struct.unpack_from('<I', data, 4)
     base = 8 + length
     require(length % 8 == 0 and base <= len(data))
     head = _strict_json(data[8:base].decode('utf-8-sig'))
     n = head.get('count')
     require(type(head.get('version')) is int and head['version'] == 1 and type(n) is int and 0 <= n <= 500)
+    # Above the page budget only a page of one feature.
+    require(len(data) <= max_bytes or n == 1)
+    vertex_budget = max_feature_vertices if n == 1 else PAGE_VERTICES
     require(type(head.get('generation')) is int and head['generation'] >= 0)
     require(isinstance(head.get('dataset'), str) and (head.get('next') is None or isinstance(head['next'], str)))
     require(isinstance(head.get('schema'),str) and re.fullmatch('[0-9a-f]{64}',head['schema']) is not None)
@@ -66,7 +85,7 @@ def _decode(data, parse_attributes, materialize_geometry):
         fmt = {'f64': '<d', 'delta-i32': '<i', 'delta-i64': '<q'}[encoding]
         raw = section(g['coordinates'], struct.calcsize(fmt))
         values = list(struct.unpack('<'+str(len(raw)//struct.calcsize(fmt))+fmt[-1],raw))
-        require(len(values) % dims == 0 and len(values)//dims <= 100000)
+        require(len(values) % dims == 0 and len(values)//dims <= vertex_budget)
         ring, part, feature = [[v[0] for v in struct.iter_unpack('<I', section(g[key], 4))] for key in ('rings','parts','features')]
         for offsets, end in ((ring,len(values)//dims),(part,len(ring)-1),(feature,len(part)-1)):
             require(bool(offsets) and offsets[0] == 0 and offsets[-1] == end)
@@ -74,12 +93,14 @@ def _decode(data, parse_attributes, materialize_geometry):
         require(len(feature) == n+1)
         require(all(a < b for a,b in zip(ring,ring[1:])) and all(a < b for a,b in zip(part,part[1:])))
         if encoding != 'f64':
+            # Deltas from zero at each ring, per axis; every running value
+            # within +-180 degrees (a C loop: a ring of a million vertices
+            # decodes in a fraction of a second).
             for a,b in zip(ring,ring[1:]):
-                x=y=0
-                for i in range(a*2,b*2,2):
-                    x+=values[i];y+=values[i+1]
-                    require(abs(x)<=1800000000 and abs(y)<=1800000000)
-                    values[i]=x/1e7;values[i+1]=y/1e7
+                for axis in (0,1):
+                    run=list(accumulate(values[a*2+axis:b*2:2]))
+                    require(not run or (max(run)<=1800000000 and min(run)>=-1800000000))
+                    values[a*2+axis:b*2:2]=[v/1e7 for v in run]
         else:require(all(math.isfinite(v) for v in values))
         geometries, blobs, bounds = [], [], []
         for a,b in zip(feature,feature[1:]):

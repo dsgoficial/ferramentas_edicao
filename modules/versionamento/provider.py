@@ -43,6 +43,17 @@ saw: the service writes all of it in one transaction or nothing. The
 provider write methods QGIS calls next only confirm (and give added features
 their fids). Without the hook, each write call is its own batch.
 
+Size (teto de vértices, decisão do chefe de 2026-12-05). A geometry above the
+ceiling the service announces (`limits.geometry_vertices`, `geometry_bytes`)
+is refused here, with the instruction to split the feature. When the service
+announces `save_wkb`, each geometry travels as its WKB in base64
+(`geometry_wkb`: 16 MB instead of 40 MB of GeoJSON for a million vertices),
+and a batch above the body the service accepts (`limits.body_bytes`) goes in
+parts by bytes, each its own save chained on the generation of the previous;
+a refused part stops the rest, and the message says what was written. A read
+that fails is shown in the message bar (`events.readFailure`), never only in
+the log: the layer does not empty in silence.
+
 The batch carries a request_id that is stable for the same content: saving
 again after a lost response (the edit buffer and the generation seen
 unchanged) repeats the key, and the service answers the original result
@@ -64,6 +75,7 @@ service (`violations`) is kept per feature and field in `last_violations`.
 Without the capability or without a model nothing changes.
 """
 import atexit
+import base64
 from dataclasses import dataclass,field
 from datetime import datetime,timedelta,timezone
 import hashlib
@@ -299,9 +311,14 @@ class ProviderEvents(QObject):
     `pendingSave` (repositório, situação, mensagem) diz, ao reabrir a
     atividade, se o salvamento que ficou sem resposta (QGIS fechado depois
     do envio) chegou ao serviço: situação 'chegou', 'nao_chegou' ou
-    'indeterminado' (`check_pending_saves`)."""
+    'indeterminado' (`check_pending_saves`).
+
+    `readFailure` (fonte da camada, mensagem): uma leitura pelo serviço que
+    falhou (decisão de 2026-12-05). Antes ia só ao log, e a camada ficava
+    vazia sem aviso; o painel a mostra na barra de mensagens."""
     saveReport=pyqtSignal(str,str,str)
     pendingSave=pyqtSignal(str,str,str)
+    readFailure=pyqtSignal(str,str)
 
 
 events=ProviderEvents()
@@ -700,6 +717,22 @@ class ReadCancelled(Exception):
     pass
 
 
+def read_failed(source,error):
+    """Uma leitura que falhou: no log e na barra de mensagens (`events.readFailure`)."""
+    message='Leitura pelo serviço falhou: '+str(error)
+    QgsMessageLog.logMessage(message,LOG_TAG,Qgis.MessageLevel.Warning)
+    try: events.readFailure.emit(str(getattr(source,'uri','') or ''),message)
+    except RuntimeError: pass
+
+
+def geometry_vertices(coordinates):
+    """Vértices de coordenadas GeoJSON (os de fechamento dos anéis incluídos)."""
+    if not coordinates: return 0
+    if not isinstance(coordinates[0],(list,tuple)): return 1
+    if coordinates[0] and not isinstance(coordinates[0][0],(list,tuple)): return len(coordinates)
+    return sum(geometry_vertices(c) for c in coordinates)
+
+
 def check_cancelled(feedback):
     if feedback is not None and feedback.isCanceled():raise ReadCancelled()
 
@@ -854,6 +887,7 @@ class FeatureSource(QgsAbstractFeatureSource):
         self.crs=QgsCoordinateReferenceSystem(provider._crs)
         self.native_cache=provider._cache if getattr(provider._cache,'native',False) else None
         self.subset=provider._subset
+        self.uri=provider._uri
 
     def getFeatures(self,request=QgsFeatureRequest()):
         if self.subset:
@@ -981,7 +1015,7 @@ class FeatureIterator(QgsAbstractFeatureIterator):
             self._closed=True;return
         except (ServiceError,ValueError,sqlite3.Error) as error:
             self._closed=True
-            QgsMessageLog.logMessage('Leitura pelo serviço falhou: '+str(error),LOG_TAG,Qgis.MessageLevel.Warning)
+            read_failed(self._source,error)
             return
         rect=None if self._rect.isNull() else (self._rect.xMinimum(),self._rect.yMinimum(),self._rect.xMaximum(),self._rect.yMaximum())
         try:
@@ -990,7 +1024,7 @@ class FeatureIterator(QgsAbstractFeatureIterator):
             self._closed=True;return
         except (ServiceError,ValueError,sqlite3.Error) as error:
             self._closed=True
-            QgsMessageLog.logMessage('Leitura pelo serviço falhou: '+str(error),LOG_TAG,Qgis.MessageLevel.Warning)
+            read_failed(self._source,error)
 
     def _start(self):
         if self._closed or not self._source.cache_path: self._closed=True; return
@@ -1530,6 +1564,18 @@ class DsgVersioningProvider(QgsVectorDataProvider):
         return str(error) if status else 'Serviço inacessível: '+str(error)
 
     def _batch_failure(self,error):
+        text=self._batch_failure_text(error)
+        partial=getattr(error,'partial',None)
+        if partial:
+            # Salvamento em partes (teto de vértices, 2026-12-05): as anteriores ficaram.
+            done,total,count=partial
+            text=('Salvamento dividido em '+str(total)+' partes pelo tamanho do pedido: '+str(done)+' parte(s), com '+
+                  str(count)+' operação(ões), foram gravadas; a parte '+str(done+1)+' falhou e as seguintes não foram '
+                  'enviadas. '+text.replace('Nada foi gravado neste salvamento','Nada foi gravado desta parte em diante')+
+                  ' Ao salvar de novo, o que já foi gravado não volta a ser enviado.')
+        return text
+
+    def _batch_failure_text(self,error):
         if self._is_stale(error):
             return self._stale_message()
         if getattr(error,'code',None)==REQUEST_REUSED:
@@ -1723,6 +1769,69 @@ class DsgVersioningProvider(QgsVectorDataProvider):
         if isinstance(most,int) and operations_sent>most:
             raise LocalRefusal('Salvamento com '+str(operations_sent)+' operações excede o limite do serviço ('+
                                str(most)+' por salvamento); salve as edições em partes menores.')
+        # The states as planned (GeoJSON): the fallback of the read back.
+        planned={str(f['id']):f for f in inserts+updates}
+        parts=self._parts_by_bytes(connection,inserts,updates,deletes)
+        result=None; written=0
+        for number,(part_inserts,part_updates,part_deletes) in enumerate(parts,start=1):
+            try:
+                result=self._send_part(connection,actor,record,before,planned,part_inserts,part_updates,part_deletes)
+            except ServiceError as error:
+                if number>1: error.partial=(number-1,len(parts),written)
+                raise
+            written+=len(part_inserts)+len(part_updates)+len(part_deletes)
+        return result
+
+    # Tamanho do salvamento (teto de vértices, 2026-12-05) -----------------------
+
+    BODY_SLACK=64*1024
+
+    def _wire(self,connection,feature):
+        """A feição como vai no pedido: com a geometria em WKB base64 (`geometry_wkb`)
+        quando o serviço anuncia `save_wkb`, em GeoJSON senão. A geometria acima do
+        teto anunciado (`geometry_vertices`, `geometry_bytes`) é recusada aqui."""
+        geometry=feature.get('geometry')
+        if not geometry: return feature
+        limits=connection.limits()
+        most_vertices=limits.get('geometry_vertices'); most_bytes=limits.get('geometry_bytes')
+        wkb=values.geojson_to_wkb(geometry,self._z)
+        if type(most_vertices) is int or type(most_bytes) is int:
+            vertices=geometry_vertices(geometry.get('coordinates'))
+            if (type(most_vertices) is int and vertices>most_vertices) or (type(most_bytes) is int and len(wkb)>most_bytes):
+                detail=('geometria com '+str(vertices)+' vértices e '+str(len(wkb))+' bytes de WKB, acima do teto de '+
+                        str(most_vertices)+' vértices ou '+str((most_bytes or 0)>>20)+' MiB por geometria: divida a feição '
+                        'em partes menores (por exemplo, pela moldura da folha) e salve as partes')
+                raise LocalRefusal(self._label(feature['id'])+': '+detail+' [geometry_too_large].',
+                                   violations=[{'dataset':self._parts['dataset'],'id':str(feature['id']),'field':GEOMETRY_KEY,
+                                                'code':'geometry_too_large','detail':detail}])
+        if 'save_wkb' not in connection.capabilities(): return feature
+        return {'id':feature['id'],'properties':feature['properties'],'geometry_wkb':base64.b64encode(wkb).decode('ascii')}
+
+    def _parts_by_bytes(self,connection,inserts,updates,deletes):
+        """[(inclusões, alterações, exclusões)] de pedidos dentro do corpo que o serviço
+        aceita (`limits.body_bytes`), na ordem; um só sem o anúncio ou quando cabe.
+        Cada feição vai já na forma do pedido (`_wire`)."""
+        inserts=[self._wire(connection,f) for f in inserts]; updates=[self._wire(connection,f) for f in updates]
+        body=connection.limits().get('body_bytes')
+        if type(body) is not int: return [(inserts,updates,list(deletes))]
+        budget=max(body-self.BODY_SLACK,1)
+        sized=[(0,f,len(values.dumps(f))+1) for f in inserts]+[(1,f,len(values.dumps(f))+1) for f in updates]+\
+              [(2,d,len(json.dumps(str(d)))+1) for d in deletes]
+        if sum(size for _,_,size in sized)<=budget: return [(inserts,updates,list(deletes))]
+        parts=[]; current=([],[],[]); used=0
+        for kind,item,size in sized:
+            if size>budget:
+                raise LocalRefusal(self._label(item['id'] if kind<2 else item)+': a feição ocupa '+str(size)+
+                                   ' bytes no pedido, acima do corpo que o serviço aceita ('+str(body)+' bytes); '
+                                   'divida a feição em partes menores e salve as partes.')
+            if used+size>budget and any(current):
+                parts.append(current); current=([],[],[]); used=0
+            current[kind].append(item); used+=size
+        if any(current): parts.append(current)
+        return parts
+
+    def _send_part(self,connection,actor,record,before,planned,inserts,updates,deletes):
+        """Um POST /features (D026: tudo ou nada) com a geração vista, e o registro dele."""
         expected=self._effective_generation()
         body={'dataset':self._parts['dataset'],'expected_generation':expected,
               'inserts':inserts,'updates':updates,'deletes':deletes}
@@ -1756,31 +1865,42 @@ class DsgVersioningProvider(QgsVectorDataProvider):
         with self._loader.lock:
             self._loader.generation=generation
         record.generation_after=generation; record.revision=result.get('revision')
-        record.written.extend((verb,dsg_id,state) for dsg_id,(verb,state) in before.items())
+        part={str(f['id']) for f in inserts+updates}|{str(d) for d in deletes}
+        record.written.extend((verb,dsg_id,state) for dsg_id,(verb,state) in before.items() if str(dsg_id) in part)
         for dsg_id in deletes: self._cache.remove(dsg_id)
         self._count+=len(inserts)-len(deletes)
-        self._refresh_many(connection,[f for f in inserts+updates])
+        self._refresh_many(connection,[planned.get(str(f['id']),f) for f in inserts+updates])
         return result
 
     def _refresh_many(self,connection,features):
         """Store the canonical states the service kept; the sent states if they cannot be read back,
-        and then say so: the map shows what was sent, not what was stored, until the layer is reloaded."""
+        and then say so: the map shows what was sent, not what was stored, until the layer is reloaded.
+        Read back by the feature page (DSGP/1 when the service has it), following its pages:
+        a large feature comes alone in its page (decision of 2026-12-05)."""
         sent={str(f['id']):f for f in features}
         ids=sorted(sent)
         unread=0
+        native=getattr(self._cache,'native',False)
         for start in range(0,len(ids),REFRESH_CHUNK):
             chunk=ids[start:start+REFRESH_CHUNK]
+            stored={}
             try:
-                page=values.loads(connection.client.request_text(self._path('/features')+query(
-                    dataset=self._parts['dataset'],ids=json.dumps(chunk),limit=500,map_geometry='false')))
-                stored={str(item['feature']['id']):item['feature'] for item in page['items']}
-            except ServiceError as error:
-                stored={}
-                unread+=len(chunk)
+                after=''
+                while True:
+                    page=connection.client.feature_page(self._path('/features')+query(
+                        dataset=self._parts['dataset'],ids=json.dumps(chunk),after=after,limit=500,map_geometry='false'),
+                        materialize_geometry=not native)
+                    for item in page['items']: stored[str(item['feature']['id'])]=item
+                    following=page.get('next')
+                    if following is None: break
+                    if str(following)<=after: raise ServiceError('Paginação sem avanço; releitura interrompida.')
+                    after=str(following)
+            except (ServiceError,ValueError) as error:
+                unread+=len([dsg_id for dsg_id in chunk if dsg_id not in stored])
                 QgsMessageLog.logMessage('Releitura depois do salvamento falhou: '+str(error),LOG_TAG,Qgis.MessageLevel.Warning)
             for dsg_id in chunk:
-                feature=stored.get(dsg_id,sent[dsg_id])
-                row=cache_row(feature,self._z)
+                item=stored.get(dsg_id)
+                row=page_row(item,self._z) if item is not None else cache_row(sent[dsg_id],self._z)
                 self._cache.put(*row)
                 if row[3] and not self._extent.isNull():
                     self._extent.combineExtentWith(QgsRectangle(*row[3]))

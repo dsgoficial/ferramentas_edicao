@@ -33,7 +33,9 @@ põe o `X-Dsg-Actor` com o login do token.
 Sem import do pacote do plugin (só relativo): este diretório é copiado igual
 para o SAP Gerente.
 """
+import base64
 import json
+import time
 from uuid import uuid4
 
 from qgis.PyQt.QtCore import Qt
@@ -395,6 +397,24 @@ class SessionResolver:
     def path(self,suffix=''):
         return '/repos/'+self.repo+'/sessions/'+self.session+suffix
 
+    ITEM_SIDES=('base','ours','theirs','result')
+
+    def hydrate(self,item):
+        """As geometrias que a página de itens adiou (`geometry_deferred`: item com mais de
+        512 KiB de WKB, teto de vértices de 2026-12-05), lidas em WKB pela rota da geometria
+        do item, um lado por pedido, e postas no item em GeoJSON. Antes, a página com uma
+        feição dessas era recusada e a tela não abria. Idempotente; devolve o item."""
+        if not isinstance(item,dict) or not item.get('geometry_deferred') or item.get('_geometry_read'): return item
+        vertices=item.get('geometry_vertices') or {}
+        for side in self.ITEM_SIDES:
+            state=item.get(side)
+            if not isinstance(state,dict) or not vertices.get(side): continue
+            answer=values.loads(self.client.request_text(self.item_path(item,'/geometry')+query(side=side)))
+            text=answer.get(side) if isinstance(answer,dict) else None
+            state['geometry']=values.wkb_to_geojson(base64.b64decode(str(text),validate=True))[0] if text else None
+        item['_geometry_read']=True
+        return item
+
     def describe(self):
         return self.client.request(self.path())
 
@@ -554,6 +574,7 @@ class SessionResolver:
             except ServiceError as error:
                 if getattr(error,'status',0)==400 or missing_route(error): raise ValueError(BOTH_UNSUPPORTED+' ('+str(error)+')') from None
                 raise
+        self.hydrate(item)
         if item.get('only_absent'):
             result=None; delete=True
         elif choice in ('edit','composed'):
@@ -566,8 +587,24 @@ class SessionResolver:
         discarded=conflict_rules.discarded_fields(item,item_sides,result,delete)
         other=conflict_rules.side_labels(item,item_sides)['theirs']
         reason=resolution_reason(item,choice,reason,summary,discarded,other)
-        body=dict(dataset=item['dataset'],id=item['feature_id'],result=result,delete=bool(delete),reason=reason)
+        body=dict(dataset=item['dataset'],id=item['feature_id'],result=self.wire_result(item,result),delete=bool(delete),reason=reason)
         return self._send(body)
+
+    def wire_result(self,item,result):
+        """O resultado como vai ao serviço: com a geometria em WKB base64 (`geometry_wkb`)
+        quando o serviço anuncia `save_wkb` (16 MB no lugar de 40 MB de GeoJSON para um
+        milhão de vértices), em GeoJSON senão."""
+        if not isinstance(result,dict) or not result.get('geometry') or not self.offers_known('save_wkb'): return result
+        spec=self.spec(item['dataset']) or {}
+        wkb=values.geojson_to_wkb(result['geometry'],bool(spec.get('z')))
+        out={key:value for key,value in result.items() if key!='geometry'}
+        out['geometry_wkb']=base64.b64encode(wkb).decode('ascii')
+        return out
+
+    def offers_known(self,capability):
+        """True só quando o serviço declarou as capabilities e esta está entre elas."""
+        known=self.capabilities()
+        return known is not None and capability in known
 
     def capabilities(self):
         """Capabilities do serviço (`/info`), ou None quando não lidas (servidor anterior: tenta-se a rota)."""
@@ -1352,12 +1389,15 @@ class SaveReports:
     resposta (`events.pendingSave`)."""
     def __init__(self,iface):
         self.iface=iface; self.last=None; self.last_pending=None; self.last_overlap=None
+        self.last_read=None; self.read_shown={}
         versioning.events.saveReport.connect(self.report)
         versioning.events.pendingSave.connect(self.pending)
+        versioning.events.readFailure.connect(self.read_failed)
         versioning.set_overlap_decider(self.decide_overlap)
 
     def disconnect(self):
-        for signal,slot in ((versioning.events.saveReport,self.report),(versioning.events.pendingSave,self.pending)):
+        for signal,slot in ((versioning.events.saveReport,self.report),(versioning.events.pendingSave,self.pending),
+                            (versioning.events.readFailure,self.read_failed)):
             try: signal.disconnect(slot)
             except TypeError: pass
         versioning.set_overlap_decider(None)
@@ -1383,6 +1423,33 @@ class SaveReports:
     def layers(self,source):
         return [layer for layer in QgsProject.instance().mapLayers().values()
                 if isinstance(layer,QgsVectorLayer) and layer.providerType()==versioning.PROVIDER_KEY and layer.source()==source]
+
+    READ_REPEAT_SECONDS=30
+
+    def read_failed(self,source,message):
+        """Leitura da camada que falhou (decisão de 2026-12-05: nunca só no log; antes a
+        camada ficava vazia sem aviso): aviso na barra com "Recarregar camada". Cada
+        repintura tenta ler de novo: a mesma falha da mesma camada aparece uma vez a cada
+        `READ_REPEAT_SECONDS`."""
+        now=time.monotonic(); key=(source,message)
+        if now-self.read_shown.get(key,-self.READ_REPEAT_SECONDS-1)<=self.READ_REPEAT_SECONDS: return
+        self.read_shown[key]=now
+        layers=self.layers(source)
+        title='Versionamento · '+(layers[0].name() if layers else 'camada')
+        text=(message.rstrip().rstrip('.')+'. A camada pode estar vazia ou incompleta no mapa: o que não aparece não foi '
+              'apagado, só não foi lido. Recarregue a camada; se a falha continuar, avise o gerente.')
+        self.last_read=(source,text)
+        if self.iface is None: return
+        try:
+            bar=self.iface.messageBar(); widget=bar.createMessage(title,text)
+        except Exception:
+            return
+        widget.setObjectName('dsgReadFailure')
+        if layers:
+            button=QPushButton('Recarregar camada'); button.setObjectName('dsgReloadLayer')
+            button.clicked.connect(lambda _=False,source=source:reload_layers(self.layers(source)))
+            widget.layout().addWidget(button)
+        bar.pushWidget(widget,Qgis.MessageLevel.Critical,0)
 
     def violations(self,source):
         return next((items for items in (getattr(layer.dataProvider(),'last_violations',None) for layer in self.layers(source)) if items),[])

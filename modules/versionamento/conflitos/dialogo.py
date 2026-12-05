@@ -494,6 +494,9 @@ class ConflictDialog(QDialog):
         return item.get('status')=='resolved' and nucleo.item_key(item) not in self.unlocked
 
     def show_item(self,item):
+        # Item grande: as geometrias que a página adiou, lidas agora (teto de vértices).
+        hydrate=getattr(self.resolver,'hydrate',None)
+        if callable(hydrate): hydrate(item)
         self.clear_item(); self.shown=item
         item_sides=self.resolver.sides()
         self.labels=nucleo.side_labels(item,item_sides)
@@ -1013,7 +1016,9 @@ class ConflictDialog(QDialog):
         targets=[self.items[i] for i in indices if not self.items[i].get('only_absent')]
         if not targets: raise ValueError('Nenhum conflito pendente no filtro para aplicar.')
         plans=[]
+        hydrate=getattr(self.resolver,'hydrate',None)
         for item in targets:
+            if callable(hydrate): hydrate(item)
             plans.append((item,)+tuple(batch_resolution(item,item_sides,side)))
         discards=any(nucleo.discarded_fields(item,item_sides,result,delete) for item,result,delete,_,_ in plans)
         name='a minha edição' if side=='mine' else 'a outra edição'
