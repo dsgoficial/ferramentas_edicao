@@ -1639,7 +1639,7 @@ class DsgVersioningProvider(QgsVectorDataProvider):
         if self._geometry_type is None:
             raise LocalRefusal(label+': a classe não tem geometria.')
         if geometry.isEmpty():
-            raise LocalRefusal(label+': geometria vazia; use NULL para ausência.')
+            raise LocalRefusal(label+': geometria vazia: toda feição de classe espacial precisa de geometria (para tirar a feição, exclua-a).')
         candidate=QgsGeometry(geometry)
         if self._geometry_type.startswith('Multi') and not candidate.isMultipart():
             candidate.convertToMultiType()

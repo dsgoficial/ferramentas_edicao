@@ -15,12 +15,12 @@
   "model.py": "e5643b44189274cbc543f819d3bbea110b3bf16b928ad63881c1bf7bea3dcf6d",
   "native_cache.py": "82a72960971ab7f6fc0694710eb6f61048c28b39af1186e78dca4778ef717a34",
   "painel.py": "edd4b6a559834985d8bee32bf3b84ca6f524ccc13f2063040bad9e563f85bcdf",
-  "provider.py": "e67f5da2808dee94f21ff70087b99869b581b8baffea0a5be59ffd7458e26452",
+  "provider.py": "cfc21e6f47f18d08e4f5248743a9a42b6821c124a013acd9b3cfa00114e06450",
   "regras.py": "5ce55802f0b6f3b6220890ef2361e8e3fc7da9017f71f6921a648f3c81e95c06",
   "sapcampo.py": "566dd2b42fce2fca253f93be50ca63a25b69d4032250458d032f799ab6bd6e1b",
   "validation.py": "72adbc1396290ead1cc3035e72580797e42de46af28d10b307a1201762a902f4",
   "values.py": "f936ef3bfa0c9f479b37382051cb660c7b9b5318d2b535486c056313c7b3189d"
  },
- "commit_operador": "42488a69119fb71d2533103fde764b3c6e58286f",
+ "commit_operador": "1d6483f09d1934af3796dcb1cab45bcf9e14162b",
  "origem": "SAP_Operador/modules/versionamento"
 }
