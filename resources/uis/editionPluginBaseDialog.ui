@@ -6,78 +6,166 @@
    <rect>
     <x>0</x>
     <y>0</y>
-    <width>410</width>
-    <height>339</height>
+    <width>760</width>
+    <height>620</height>
    </rect>
   </property>
   <property name="windowTitle">
    <string>Ferramentas de Edição</string>
   </property>
   <layout class="QVBoxLayout" name="verticalLayout_7">
+   <!-- 2.5.0: os dois modos em abas (decisão do chefe da DGEO de 2026-12-05). A aba do banco é a janela da qgis4; a do SAP 3.0 é montada em modules/sap/abaProdutos.py. A pasta de saída, as opções e o botão valem para a aba aberta. -->
    <item>
-    <layout class="QVBoxLayout" name="verticalLayout">
-     <item>
-      <widget class="QLabel" name="label_6">
-       <property name="text">
-        <string>Selecione o tipo de produto:</string>
-       </property>
-      </widget>
-     </item>
-     <item>
-      <widget class="QComboBox" name="productType">
+    <widget class="QTabWidget" name="tabsModo">
+     <property name="currentIndex">
+      <number>0</number>
+     </property>
+     <widget class="QWidget" name="tabBanco">
+      <attribute name="title">
+       <string>Arquivos JSON (banco)</string>
+      </attribute>
+      <layout class="QVBoxLayout" name="verticalLayoutBanco">
        <item>
-        <property name="text">
-         <string>Carta Topográfica 2.0</string>
-        </property>
+        <layout class="QVBoxLayout" name="verticalLayout">
+         <item>
+          <widget class="QLabel" name="label_6">
+           <property name="text">
+            <string>Selecione o tipo de produto:</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QComboBox" name="productType">
+           <item>
+            <property name="text">
+             <string>Carta Topográfica 2.0</string>
+            </property>
+           </item>
+           <item>
+            <property name="text">
+             <string>Carta Ortoimagem 3.0</string>
+            </property>
+           </item>
+           <item>
+            <property name="text">
+             <string>Carta Ortoimagem SARP 1.0</string>
+            </property>
+           </item>
+           <item>
+            <property name="text">
+             <string>Carta Ortoimagem Militar 3.0</string>
+            </property>
+           </item>
+           <item>
+            <property name="text">
+             <string>Carta Topográfica Militar 2.0</string>
+            </property>
+           </item>
+          </widget>
+         </item>
+        </layout>
        </item>
        <item>
-        <property name="text">
-         <string>Carta Ortoimagem 3.0</string>
-        </property>
+        <layout class="QVBoxLayout" name="verticalLayout_4">
+         <item>
+          <widget class="QLabel" name="label_3">
+           <property name="text">
+            <string>Selecione os arquivos de configuração dos produtos:</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QgsFileWidget" name="jsonConfigs">
+           <property name="storageMode">
+            <enum>QgsFileWidget::GetMultipleFiles</enum>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QPushButton" name="helpJson">
+           <property name="text">
+            <string>Criar arquivo de configuração (Ajuda)</string>
+           </property>
+          </widget>
+         </item>
+        </layout>
+       </item>
+       <!-- origem: branch qgis4, resources/uis/editionPluginBaseDialog.ui (os parâmetros de conexão do banco; a senha fica só em memória) -->
+       <item>
+        <layout class="QVBoxLayout" name="verticalLayout_2">
+         <item>
+          <widget class="QLabel" name="label">
+           <property name="text">
+            <string>Parâmetros de conexão:</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <layout class="QHBoxLayout" name="horizontalLayout">
+           <item>
+            <widget class="QLineEdit" name="username">
+             <property name="inputMask">
+              <string/>
+             </property>
+             <property name="text">
+              <string/>
+             </property>
+             <property name="alignment">
+              <set>Qt::AlignCenter</set>
+             </property>
+             <property name="placeholderText">
+              <string>Usuário</string>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QLineEdit" name="password">
+             <property name="inputMask">
+              <string/>
+             </property>
+             <property name="text">
+              <string/>
+             </property>
+             <property name="maxLength">
+              <number>32767</number>
+             </property>
+             <property name="echoMode">
+              <enum>QLineEdit::Password</enum>
+             </property>
+             <property name="alignment">
+              <set>Qt::AlignCenter</set>
+             </property>
+             <property name="placeholderText">
+              <string>Senha</string>
+             </property>
+            </widget>
+           </item>
+          </layout>
+         </item>
+        </layout>
        </item>
        <item>
-        <property name="text">
-         <string>Carta Ortoimagem SARP 1.0</string>
-        </property>
+        <spacer name="verticalSpacerBanco">
+         <property name="orientation">
+          <enum>Qt::Vertical</enum>
+         </property>
+         <property name="sizeHint" stdset="0">
+          <size>
+           <width>20</width>
+           <height>0</height>
+          </size>
+         </property>
+        </spacer>
        </item>
-       <item>
-        <property name="text">
-         <string>Carta Ortoimagem Militar 3.0</string>
-        </property>
-       </item>
-       <item>
-        <property name="text">
-         <string>Carta Topográfica Militar 2.0</string>
-        </property>
-       </item>
-      </widget>
-     </item>
-    </layout>
-   </item>
-   <item>
-    <layout class="QVBoxLayout" name="verticalLayout_4">
-     <item>
-      <widget class="QLabel" name="label_3">
-       <property name="text">
-        <string>Selecione os arquivos de configuração dos produtos:</string>
-       </property>
-      </widget>
-     </item>
-     <item>
-      <widget class="QgsFileWidget" name="jsonConfigs">
-       <property name="storageMode">
-        <enum>QgsFileWidget::GetMultipleFiles</enum>
-       </property>
-      </widget>
-     </item>
-     <item>
-      <widget class="QPushButton" name="helpJson">
-       <property name="text">
-        <string>Criar arquivo de configuração (Ajuda)</string>
-       </property>
-      </widget>
-     </item>
-    </layout>
+      </layout>
+     </widget>
+     <widget class="QWidget" name="tabSap">
+      <attribute name="title">
+       <string>Produtos do SAP 3.0</string>
+      </attribute>
+      <layout class="QVBoxLayout" name="layoutSap"/>
+     </widget>
+    </widget>
    </item>
    <item>
     <layout class="QVBoxLayout" name="verticalLayout_5">

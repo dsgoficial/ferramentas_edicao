@@ -65,7 +65,6 @@ from .setSobrepositionLegalBoundary import SetSobrepositionLegalBoundary
 from .placePointOfChange import PlacePointOfChange
 from .verifySymbolOverlap import VerifySymbolOverlap
 from .fixLabelPositionCRS import FixLabelPositionCRS
-from .runRemoteProductExportAlgorithm import RunRemoteProductExportAlgorithm
 from .placeMasterContourLabels import PlaceMasterContourLabels
 from .reprojectAttributes import ReprojectAttributesAlgorithm
 from .createCustomPolygons import CreateCustomPolygons
@@ -122,7 +121,6 @@ class Provider(QgsProcessingProvider):
         self.addAlgorithm(IdentifyLabelsIntersectingGrid())
         self.addAlgorithm(FixLabelPositionCRS())
         self.addAlgorithm(IdentifyLabelsOutsideGeographicBoundary())
-        self.addAlgorithm(RunRemoteProductExportAlgorithm())
         self.addAlgorithm(PlaceMasterContourLabels())
         self.addAlgorithm(ReprojectAttributesAlgorithm())
         self.addAlgorithm(CreateCustomPolygons())

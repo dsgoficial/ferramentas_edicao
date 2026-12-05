@@ -178,48 +178,43 @@
    <item>
     <widget class="QLineEdit" name="input_epsg"/>
    </item>
+   <!-- origem: branch qgis4, Help/export/src/exportjson.ui (tabela do banco do modo banco; o bloco fonte do SAP 3.0 não vai a arquivo) -->
    <item>
-    <widget class="QLabel" name="label_fonte_configuracao">
+    <widget class="QLabel" name="label_banco_configuracao">
      <property name="text">
-      <string>Fonte: base versionada do SAP (Obrigatório) - repo_id da base, dado de produção, SRID, modelo e versão do modelo (o SAP preenche no JSON de edição)</string>
-     </property>
-     <property name="wordWrap">
-      <bool>true</bool>
+      <string>Configurações do Banco de Dados (Obrigatório) - servidor, porta e nome</string>
      </property>
     </widget>
    </item>
    <item>
-    <widget class="QTableWidget" name="fonteTable">
+    <widget class="QTableWidget" name="bancoTable">
      <property name="rowCount">
       <number>1</number>
      </property>
      <property name="columnCount">
-      <number>5</number>
+      <number>3</number>
+     </property>
+     <property name="horizontalHeaderLabels" stdset="0">
+      <stringlist>
+       <string>Servidor</string>
+       <string>Porta</string>
+       <string>Nome do Banco</string>
+      </stringlist>
      </property>
      <row/>
      <column>
       <property name="text">
-       <string>Base (repo_id)</string>
+       <string>Servidor</string>
       </property>
      </column>
      <column>
       <property name="text">
-       <string>Dado de produção</string>
+       <string>Porta</string>
       </property>
      </column>
      <column>
       <property name="text">
-       <string>SRID</string>
-      </property>
-     </column>
-     <column>
-      <property name="text">
-       <string>Modelo</string>
-      </property>
-     </column>
-     <column>
-      <property name="text">
-       <string>Versão do modelo</string>
+       <string>Nome do Banco</string>
       </property>
      </column>
     </widget>

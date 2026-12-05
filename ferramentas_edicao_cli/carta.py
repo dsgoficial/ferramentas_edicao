@@ -289,20 +289,19 @@ def validate_carta(path, data, contract, tipo=None, saida=None, tiff=False, tiff
         field = index.get(key_path)
         return contract_line(field, key_path) if field else None
 
-    # 0. O bloco `banco` saiu no SAP 3.0 (plugin 2.4.0): o plugin recusa a folha que o traz
-    #    (config/jsonStructure.validate_fonte), e a carta se le pela `fonte` do SAP.
-    if "banco" in data:
+    # 0. Os dois modos (plugin 2.5.0): o json em ARQUIVO e o do modo banco, com o bloco
+    #    `banco`; o bloco `fonte` so vem do SAP 3.0, sem arquivo, e o plugin recusa o
+    #    arquivo que o traz (config/jsonStructure.validate_arquivo).
+    if "fonte" in data:
         add(
             Finding(
                 "erro",
-                "o json traz o bloco banco, que o plugin recusa: a carta se le da base "
-                "versionada do SAP (bloco fonte). Gere o json de edicao de novo no SAP.",
+                "o json traz o bloco fonte, que so vale no modo SAP 3.0, sem arquivo: exporte "
+                "pela aba \"Produtos do SAP 3.0\" (ou export --sap --uuid/--lote), ou troque "
+                "o bloco fonte pelo bloco banco.",
                 None,
             )
         )
-    fonte = data.get("fonte")
-    if isinstance(fonte, dict) and fonte.get("tipo") != "sap":
-        add(Finding("erro", f"fonte de tipo {fonte.get('tipo')!r}: o plugin so le do SAP (tipo 'sap')", None))
 
     # 1. Chaves obrigatorias. Bloqueante no topo/dict; dentro de lista o plugin deixa passar.
     blocking = blocking_missing_keys(data, fields)
@@ -476,24 +475,23 @@ def has_errors(result):
 # ---------------------------------------------------------------------------
 # Comando de exportacao
 # ---------------------------------------------------------------------------
-def build_export_command(setup_env, qgis_dir, tipo, saida, jsons, sap, login=None, senha=None,
-                         tiff=False, tiff_sem_grid=False, sem_mascaras=False, token=None):
+# origem: branch qgis4, ferramentas_edicao_cli/carta.py (build_export_command e
+# mask_command do modo banco). Muda uma coisa (chefe, 2026-12-05): a senha do banco
+# nao vai mais na linha (-s), onde aparecia na lista de processos; vai ao standalone
+# pela variavel FERRAMENTAS_EDICAO_DB_PASSWORD (export_env), que ele ja aceita.
+def build_export_command(setup_env, qgis_dir, tipo, saida, jsons, login,
+                         tiff=False, tiff_sem_grid=False, sem_mascaras=False):
     """Linha de comando do setup_env.bat, na ordem que o bat espera.
 
     O 1o argumento serve duas vezes (OSGEO4W_ROOT no bat e pathQgis no standalone), e
-    -j fica por ultimo porque tem nargs='+' e engoliria uma flag seguinte. As credenciais
-    sao do SAP 3.0 (--sap e --login/--senha, ou --token), nao do banco.
+    -j fica por ultimo porque tem nargs='+' e engoliria uma flag seguinte.
     """
     cmd = [
         "cmd", "/c", str(setup_env), str(qgis_dir),
         "-t", str(tipo),
         "-ef", str(saida),
-        "--sap", str(sap),
+        "-l", str(login),
     ]
-    if token:
-        cmd += ["--token", str(token)]
-    else:
-        cmd += ["-l", str(login), "-s", str(senha)]
     if tiff:
         cmd.append("-et")
     if tiff_sem_grid:
@@ -505,10 +503,48 @@ def build_export_command(setup_env, qgis_dir, tipo, saida, jsons, sap, login=Non
     return cmd
 
 
+def export_env(senha, base=None):
+    """Ambiente do processo do standalone com a senha do banco, fora da linha de comando."""
+    env = dict(os.environ if base is None else base)
+    env["FERRAMENTAS_EDICAO_DB_PASSWORD"] = str(senha)
+    return env
+
+
 def mask_command(cmd):
-    """Mesma linha, com a senha e o token trocados por ***, para poder ser impressa e logada."""
+    """Mesma linha, com a senha trocada por ***, para poder ser impressa e logada."""
     masked = list(cmd)
     for i, token in enumerate(masked[:-1]):
-        if token in ("-s", "--senha", "--token", "-ppass", "--proxyPassword"):
+        if token in ("-s", "--senha", "-ppass", "--proxyPassword"):
             masked[i + 1] = "***"
     return masked
+
+
+def build_export_command_sap(setup_env, qgis_dir, saida, sap, uuids=None, lote=None,
+                             tiff=False, tiff_sem_grid=False, sem_mascaras=False):
+    """Linha do setup_env.bat no modo SAP 3.0 (plugin 2.5.0): sem json e sem -t (o
+    produto e o do json de cada folha, que vem do SAP). O login do SAP NAO vai na
+    linha: o standalone o le de FERRAMENTAS_EDICAO_SAP_USER e
+    FERRAMENTAS_EDICAO_SAP_PASSWORD (ou FERRAMENTAS_EDICAO_SAP_TOKEN), herdadas pelo
+    processo, ou pede no prompt. --uuid fica por ultimo (nargs='+').
+    """
+    if bool(uuids) == (lote is not None):
+        raise ValueError("o modo SAP pede uuids ou lote (um dos dois)")
+    cmd = [
+        "cmd", "/c", str(setup_env), str(qgis_dir),
+        "-ef", str(saida),
+    ]
+    if tiff:
+        cmd.append("-et")
+    if tiff_sem_grid:
+        cmd.append("-etwg")
+    if sem_mascaras:
+        cmd.append("-dam")
+    cmd.append("--sap")
+    if sap:
+        cmd.append(str(sap))
+    if lote is not None:
+        cmd += ["--lote", str(int(lote))]
+    else:
+        cmd.append("--uuid")
+        cmd += [str(u) for u in uuids]
+    return cmd

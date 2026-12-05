@@ -36,7 +36,34 @@ def exportMaps(args):
 
     sys.path.append(os.path.dirname(os.path.dirname(__file__)))
     controller = MapBuildController(args, None)
-    controller.run()
+    relatorio = controller.run()
+    # Modo SAP: o relatório por folha; código 1 quando alguma não saiu.
+    if relatorio is not None and not (relatorio and all(item["ok"] for item in relatorio)):
+        return 1
+    return 0
+
+
+def credenciaisDoSap(args):
+    """Modo SAP (--sap): o servidor (argumento ou FERRAMENTAS_EDICAO_SAP_URL) e o
+    login do SAP, NUNCA por argumento: FERRAMENTAS_EDICAO_SAP_USER e
+    FERRAMENTAS_EDICAO_SAP_PASSWORD (ou FERRAMENTAS_EDICAO_SAP_TOKEN, o token de
+    uma sessão aberta) ou o prompt, com a senha sem eco."""
+    args.sap = args.sap or os.environ.get("FERRAMENTAS_EDICAO_SAP_URL", "")
+    if not args.sap:
+        sys.exit("informe o servidor do SAP: --sap http://servidor:porta ou FERRAMENTAS_EDICAO_SAP_URL")
+    args.token = os.environ.get("FERRAMENTAS_EDICAO_SAP_TOKEN") or None
+    args.sapUsername = os.environ.get("FERRAMENTAS_EDICAO_SAP_USER")
+    args.sapPassword = os.environ.get("FERRAMENTAS_EDICAO_SAP_PASSWORD")
+    if args.token:
+        return
+    if not args.sapUsername:
+        args.sapUsername = input("Usuário do SAP: ").strip()
+    if not args.sapPassword:
+        import getpass
+
+        args.sapPassword = getpass.getpass("Senha do SAP: ")
+    if not (args.sapUsername and args.sapPassword):
+        sys.exit("login do SAP vazio")
 
 
 def setupArgparser():
@@ -56,13 +83,19 @@ def setupArgparser():
         type=str,
     )
     parser.add_argument("-j", "--json", default=[], nargs="+")
-    # Credenciais do SAP 3.0, e não do banco: a carta se lê da base versionada
-    # pelo repasse do SAP (bloco `fonte` do JSON). --token (o de uma sessão já
-    # aberta, como o serviço de exportação remota recebe) dispensa --login/--senha.
-    parser.add_argument("--sap", dest="sap", required=True)
+    # origem: branch qgis4, standalone.py (modo banco: -l/-s são usuário e senha
+    # do BANCO; deixaram de ser obrigatórios porque o modo SAP não os usa, e sem
+    # eles valem FERRAMENTAS_EDICAO_DB_USER e FERRAMENTAS_EDICAO_DB_PASSWORD)
     parser.add_argument("-l", "--login", dest="username")
     parser.add_argument("-s", "--senha", dest="password")
-    parser.add_argument("--token", dest="token")
+    # Modo SAP 3.0 (2.5.0): sem arquivo, o JSON e o dado vêm do SAP. --sap [servidor]
+    # (sem valor: FERRAMENTAS_EDICAO_SAP_URL) com --uuid <uuid_versao ...> ou
+    # --lote <id>; o login do SAP vem das variáveis FERRAMENTAS_EDICAO_SAP_USER e
+    # FERRAMENTAS_EDICAO_SAP_PASSWORD (ou FERRAMENTAS_EDICAO_SAP_TOKEN) ou do prompt,
+    # nunca de argumento. -t não vale no modo SAP: o produto é o do JSON de cada folha.
+    parser.add_argument("--sap", dest="sap", nargs="?", const="", default=None)
+    parser.add_argument("--uuid", dest="uuid", nargs="+", default=[])
+    parser.add_argument("--lote", dest="lote", type=int, default=None)
     parser.add_argument("-ph", "--proxyHost", type=str)
     parser.add_argument("-pp", "--proxyPort", type=int)
     parser.add_argument("-pu", "--proxyUser")
@@ -72,8 +105,24 @@ def setupArgparser():
     parser.add_argument("-etwg", "--exportTiffWithoutGrid", action="store_true")
     parser.add_argument("-dam", "--disableAdditionalMasks", action="store_true")
     args = parser.parse_args()
-    if not args.token and not (args.username and args.password):
-        parser.error("informe o login do SAP (-l/--login e -s/--senha) ou o token (--token)")
+    if args.sap is not None:
+        if args.json:
+            parser.error("--sap não aceita -j: no modo SAP o JSON vem do SAP, sem arquivo")
+        if bool(args.uuid) == (args.lote is not None):
+            parser.error("--sap pede --uuid <uuid_versao ...> ou --lote <id> (um dos dois)")
+        credenciaisDoSap(args)
+        return args
+    if args.uuid or args.lote is not None:
+        parser.error("--uuid e --lote são do modo SAP: use com --sap")
+    if not args.json:
+        parser.error("modo banco: informe os JSON de edição em -j")
+    args.username = args.username or os.environ.get("FERRAMENTAS_EDICAO_DB_USER")
+    args.password = args.password or os.environ.get("FERRAMENTAS_EDICAO_DB_PASSWORD")
+    if not (args.username and args.password):
+        parser.error(
+            "modo banco: informe usuário e senha do banco (-l/-s ou as variáveis "
+            "FERRAMENTAS_EDICAO_DB_USER e FERRAMENTAS_EDICAO_DB_PASSWORD)"
+        )
     return args
 
 
@@ -103,7 +152,14 @@ def startNetwork(args):
 
 if __name__ == "__main__":
     args = setupArgparser()
-    print(f"Iniciando a exportação do produto {args.tipo} de json {args.json}")
+    if args.sap is not None:
+        print(
+            f"Iniciando a exportação pelo SAP 3.0: {len(args.uuid)} folha(s) por uuid"
+            if args.uuid
+            else f"Iniciando a exportação pelo SAP 3.0: as folhas do lote {args.lote}"
+        )
+    else:
+        print(f"Iniciando a exportação do produto {args.tipo} de json {args.json}")
     qgs = QgsApplication([], True, profileFolder="default")
     p = Path(args.pathQgis)
     prefixPath = p / "apps/qgis"
@@ -136,5 +192,6 @@ if __name__ == "__main__":
     QgsExpression.registerFunction(shortNumber)
 
     startNetwork(args)
-    exportMaps(args)
+    codigo = exportMaps(args)
     qgs.exitQgis()
+    sys.exit(codigo)

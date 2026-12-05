@@ -14,6 +14,10 @@ Os tres pontos que este modulo garante (e que o codigo antigo errava):
   senao o controller ignora o produto).
 - licenca_produto e a chave correta (a engine ignora licenciamento_produto).
 - center e um objeto {latitude, longitude} com floats; escala e dpi sao int.
+
+origem: branch qgis4, config/exportJsonBuilder.py (2.5.0: o formulario volta a
+gerar o bloco banco do modo banco; o bloco fonte do SAP 3.0 nunca vai a arquivo,
+e por isso nao tem tabela aqui).
 """
 
 # Versoes ativas de cada produto (devem acompanhar as ofertadas em standalone.py
@@ -116,22 +120,12 @@ def _build_mde(fields):
     return mde, param
 
 
-def _build_fonte(fields):
-    """Bloco `fonte` (SAP 3.0): a base versionada de onde a carta se lê. O
-    bloco `banco` (servidor/porta/nome) saiu: nenhum cliente lê banco direto."""
-    fonte = {}
-    repo_id = _clean(fields.get("fonte_repo_id"))
-    if not repo_id:
-        return fonte
-    fonte["tipo"] = "sap"
-    fonte["repo_id"] = repo_id
-    _add(fonte, "dado_producao_id", _to_int(fields.get("fonte_dado_producao_id")))
-    _add(fonte, "srid", _to_int(fields.get("fonte_srid")))
-    modelo = {}
-    _add(modelo, "nome", _clean(fields.get("fonte_modelo_nome")))
-    _add(modelo, "versao", _clean(fields.get("fonte_modelo_versao")))
-    _add(fonte, "modelo", modelo)
-    return fonte
+def _build_banco(fields):
+    banco = {}
+    _add(banco, "servidor", _clean(fields.get("banco_servidor")))
+    _add(banco, "porta", _clean(fields.get("banco_porta")))
+    _add(banco, "nome", _clean(fields.get("banco_nome")))
+    return banco
 
 
 def _build_fases(fields):
@@ -201,7 +195,7 @@ def _build_scn(js, fields, ortho):
         _add(js, "classes_complementares", fields.get("classes_complementares") or [])
         _add(js, "imagens", _build_imagens(fields))
 
-    _add(js, "fonte", _build_fonte(fields))
+    _add(js, "banco", _build_banco(fields))
     js["fases"] = _build_fases(fields)
 
     if ortho:
@@ -374,11 +368,9 @@ def validate_fields(fields):
         need("Escala", _clean(fields.get("escala")))
     need("Caminho do MDE", _clean(fields.get("caminho_mde")))
     need("EPSG do MDE", _clean(fields.get("epsg")))
-    need("Fonte: base (repo_id)", _clean(fields.get("fonte_repo_id")))
-    need("Fonte: dado de produção", _to_int(fields.get("fonte_dado_producao_id")))
-    need("Fonte: SRID", _to_int(fields.get("fonte_srid")))
-    need("Fonte: modelo", _clean(fields.get("fonte_modelo_nome")))
-    need("Fonte: versão do modelo", _clean(fields.get("fonte_modelo_versao")))
+    need("Banco: servidor", _clean(fields.get("banco_servidor")))
+    need("Banco: porta", _clean(fields.get("banco_porta")))
+    need("Banco: nome", _clean(fields.get("banco_nome")))
     need("Fases", _build_fases(fields))
     obrigatorios = [
         ("Data de Criação", "data_criacao"),
@@ -416,7 +408,7 @@ _SCN_ONLY = [
     "input_longitude", "label_longitude",
     "input_mde_diagrama", "label_mde_diagrama", "browse_mde_button",
     "input_epsg", "label_epsg",
-    "fonteTable", "label_fonte_configuracao",
+    "bancoTable", "label_banco_configuracao",
 ]
 _OM_ONLY = [
     "input_configuracao_carta", "label_configuracao_carta",
@@ -519,16 +511,12 @@ def collect_export_form_fields(form):
         c.strip() for c in classes.split(",") if c.strip()
     ]
 
-    fonte_rows = _read_table(form, "fonteTable")
-    if fonte_rows:
-        cols = fonte_rows[0] + ["", "", "", "", ""]
-        (
-            fields["fonte_repo_id"],
-            fields["fonte_dado_producao_id"],
-            fields["fonte_srid"],
-            fields["fonte_modelo_nome"],
-            fields["fonte_modelo_versao"],
-        ) = cols[:5]
+    banco_rows = _read_table(form, "bancoTable")
+    if banco_rows:
+        cols = banco_rows[0] + ["", "", ""]
+        fields["banco_servidor"], fields["banco_porta"], fields["banco_nome"] = (
+            cols[0], cols[1], cols[2]
+        )
 
     fields["fases"] = [
         {"nome": row[0], "executante_nome": row[1], "executante_ano": row[2]}

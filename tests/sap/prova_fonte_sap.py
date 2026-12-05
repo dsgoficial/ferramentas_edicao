@@ -30,8 +30,9 @@ dependa só do import:
   erre, para mostrar que o caso discrimina.
 - `tabela_*`: camada de memória sem tabela no endereço: o `uri().table()`
   antigo devolve '' e `tabelaDaCamada` devolve o nome.
-- `json_*`: o JSON com `banco` e sem `fonte` (o do 2.3.16) é recusado com o
-  motivo; com `fonte`, aceito.
+- `json_*`: o JSON que vem do SAP (origem ORIGEM_SAP, 2.5.0) com `banco` e sem
+  `fonte` é recusado com o motivo; com `fonte`, aceito. O JSON em arquivo (modo
+  banco) é provado em `prova_dois_modos.py`.
 - `grid_*`: grid numérico só FORA da folha: o `featureCount()` antigo (classe
   inteira) aprovaria; o pedido por área com limite 1 reprova. Com um ponto
   dentro, aprova.
@@ -227,19 +228,22 @@ def principal():
                 saida[item["key"]] = "x"
         return saida
 
+    # 2.5.0 (dois modos): o JSON que vem do SAP (origem ORIGEM_SAP) leva `fonte` e
+    # recusa `banco`; o de ARQUIVO é o do modo banco (tests/sap/prova_dois_modos.py).
     produto = "Carta Topográfica"
-    novo = exemplo(jsonStructure.data_structure[produto])
+    sap = jsonStructure.ORIGEM_SAP
+    novo = exemplo(jsonStructure.schema_for(produto, sap))
     novo["fonte"]["tipo"] = "sap"
-    check("json_fonte_aceita", jsonStructure.validate_dict(novo, produto) and jsonStructure.validate_fonte(novo) == "",
-          sorted(novo))
+    check("json_fonte_aceita", jsonStructure.validate_dict(novo, produto, origem=sap)
+          and jsonStructure.validate_fonte(novo) == "", sorted(novo))
     velho = dict(novo)
     del velho["fonte"]
     velho["banco"] = {"servidor": "h", "porta": 5432, "nome": "b"}
     mensagem = jsonStructure.validate_fonte(velho)
-    check("json_banco_recusado_com_motivo", not jsonStructure.validate_dict(velho, produto) and "banco" in mensagem,
-          mensagem)
+    check("json_banco_recusado_com_motivo", not jsonStructure.validate_dict(velho, produto, origem=sap)
+          and "banco" in mensagem, mensagem)
     check("json_sem_fonte_aponta_fonte", "fonte" in jsonStructure.find_missing_required_keys_on_dict(
-        {k: v for k, v in novo.items() if k != "fonte"}, produto), None)
+        {k: v for k, v in novo.items() if k != "fonte"}, produto, origem=sap), None)
 
     # 7. Grid numérico ----------------------------------------------------------------------
     gridInteiro = leitor.camada("edgv", "edicao_grid_numerico_p")

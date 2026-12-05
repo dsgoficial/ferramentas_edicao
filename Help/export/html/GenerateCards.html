@@ -103,8 +103,12 @@
 
 
       <div class="section">
-         <h2>Login no SAP</h2>
-         <p>As camadas da carta são lidas da base versionada do SAP indicada no bloco <b>fonte</b> do JSON, pelo provedor do versionamento. Na primeira exportação o plugin pede o servidor, o usuário e a senha do SAP numa janela própria; com o SAP Operador já conectado ao mesmo servidor, usa a sessão dele. Dentro de uma atividade em execução do mesmo dado de produção, a carta lê o clone da atividade; fora dela, a base só leitura. O plugin não se conecta a banco de dados.</p>
+         <h2>Os dois modos de exportação</h2>
+         <p>A janela tem duas abas, e a pasta de saída, as opções de exportação e o botão <b>Gerar cartas</b> valem para a aba aberta.</p>
+         <ul>
+            <li><b>Arquivos JSON (banco)</b>: o modo sem login, o do SAP 2.3.5. Escolha o tipo de produto e os arquivos JSON de edição, cada um com o bloco <b>banco</b> (servidor, porta e nome), e digite o usuário e a senha do banco em <b>Parâmetros de conexão</b>. A senha fica só na memória do QGIS. As camadas vêm do PostGIS, recortadas pela folha. Um arquivo com o bloco <b>fonte</b> é recusado: ele é do SAP 3.0 e se exporta pela outra aba.</li>
+            <li><b>Produtos do SAP 3.0</b>: o modo logado, sem arquivo. Clique em <b>Entrar no SAP</b> (com o SAP Operador conectado ao mesmo servidor, a sessão dele é usada), escolha o projeto e o lote, busque por MI, INOM ou nome e marque as folhas. A lista mostra a fase, a subfase e a situação da produção de cada folha, e um aviso quando falta metadado para o JSON sair (passe o mouse sobre o aviso para ver o que falta). O JSON de cada folha vem do SAP e não se edita no plugin: o ajuste se faz nos metadados do SAP 3.0. A folha cuja atividade está em execução por você sai do clone da sua atividade; as outras saem da base, só leitura. Uma folha com erro não derruba as outras, e o relatório do fim diz o resultado e a origem de cada uma. O modo logado é para operador e gerente da produção.</li>
+         </ul>
          <hr />
       </div>
 

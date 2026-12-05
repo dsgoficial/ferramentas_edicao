@@ -66,7 +66,19 @@ python ferramentas_edicao_cli.py export cartas/2965-2-NE.json --saida C:\saida -
 |---|---|
 | `contract [--produto TIPO] [--json]` | Produtos aceitos, argumentos do `standalone.py`, valores de licença, regra de território internacional e as chaves do json por produto. Tudo lido do código do plugin na hora. |
 | `validate CARTA.json... [--tipo T] [--saida DIR] [--json]` | Valida os json contra o contrato vivo em milissegundos, sem QGIS e sem banco. Cada achado sai com a linha de contrato do campo culpado. `erro` = o plugin pularia a folha; `aviso` = exporta assim mesmo, mas provavelmente errado. |
-| `export CARTA.json... --saida DIR [...]` | Valida, mostra o plano e exporta pelo `setup_env.bat`. Aceita pasta no lugar de arquivo. |
+| `export CARTA.json... --saida DIR [...]` | Modo banco: valida, mostra o plano e exporta pelo `setup_env.bat`. Aceita pasta no lugar de arquivo. |
+| `export --sap [SERVIDOR] (--uuid UUID... \| --lote ID) --saida DIR [...]` | Modo SAP 3.0 (plugin 2.5.0): sem json, as folhas por `uuid_versao` ou as do lote; o json de cada uma vem do SAP dentro do plugin. |
+
+O plugin tem dois modos desde a 2.5.0. No **modo banco** o json de edição é um arquivo com
+o bloco `banco`, e a carta se lê do PostGIS com o usuário e a senha do banco; json com o
+bloco `fonte` é recusado, porque esse bloco só vem do SAP. No **modo SAP 3.0** não há
+arquivo: `--sap` com `--uuid` ou `--lote`, o login do SAP pelas variáveis
+`FERRAMENTAS_EDICAO_SAP_USER` e `FERRAMENTAS_EDICAO_SAP_PASSWORD` (ou
+`FERRAMENTAS_EDICAO_SAP_TOKEN`) ou pelo prompt do standalone, nunca por argumento, e o
+servidor por `--sap SERVIDOR` ou `FERRAMENTAS_EDICAO_SAP_URL`. Nesse modo não há validação
+local nem verificação de saída prevista: o plugin escreve o relatório por folha (exportada
+ou não, o motivo e se leu do clone da atividade ou da base) e sai com código 1 quando
+alguma folha não saiu. O modo logado é para operador e gerente da produção.
 
 Do `export`:
 
@@ -79,10 +91,8 @@ Do `export`:
   `--ignorar-invalidos` para exportar só as folhas válidas).
 - **`--tipo` é opcional**: sem ele, o `-t` é deduzido do próprio json (e o lote misturado
   é recusado, porque o `standalone.py` leva um `-t` por execução).
-- **Credenciais do SAP 3.0** (plugin 2.4.0 em diante; a carta se lê da base versionada
-  pelo SAP, e não do banco): `--sap` e `--login`/`--senha` (ou `--token`) ou, de
-  preferência, as variáveis `FERRAMENTAS_EDICAO_SAP_URL`, `FERRAMENTAS_EDICAO_SAP_USER` e
-  `FERRAMENTAS_EDICAO_SAP_PASSWORD` (ou `FERRAMENTAS_EDICAO_SAP_TOKEN`).
+- **Credenciais** por `--login`/`--senha` ou, de preferência, pelas variáveis
+  `FERRAMENTAS_EDICAO_DB_USER` e `FERRAMENTAS_EDICAO_DB_PASSWORD`.
 - **Verificação folha a folha** ao final: a mensagem final do plugin só reflete o último
   json do lote, então quem confere é o disco.
 - Flags de saída: `--tiff` (`-et`), `--tiff-sem-grid` (`-etwg`), `--sem-mascaras`

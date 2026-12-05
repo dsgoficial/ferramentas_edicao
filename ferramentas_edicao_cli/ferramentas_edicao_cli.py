@@ -602,8 +602,112 @@ def referencia_de_frescor(saida):
         return time.time()
 
 
+def cmd_export_sap(args, contract):
+    """Modo SAP 3.0 (plugin 2.5.0): sem arquivo, as folhas por --uuid ou as do --lote.
+
+    O json de cada folha vem do SAP dentro do plugin, entao nao ha validacao local
+    nem lista de saidas previstas: quem diz o que saiu e o relatorio do plugin, folha
+    a folha, e o codigo de saida (1 quando alguma folha nao saiu). O login do SAP vai
+    por variavel de ambiente herdada (FERRAMENTAS_EDICAO_SAP_USER e
+    FERRAMENTAS_EDICAO_SAP_PASSWORD, ou FERRAMENTAS_EDICAO_SAP_TOKEN) ou pelo prompt do
+    standalone, nunca na linha de comando.
+    """
+    problemas = []
+    if args.jsons:
+        problemas.append("--sap nao aceita json: no modo SAP o json vem do SAP, sem arquivo.")
+    if bool(args.uuid) == (args.lote is not None):
+        problemas.append("--sap pede --uuid UUID [UUID ...] ou --lote ID (um dos dois).")
+    if args.tipo:
+        problemas.append("--tipo nao vale no modo SAP: o produto e o do json de cada folha.")
+    if (Path(contract["raiz"]) / ".env").exists():
+        problemas.append(
+            f"ha um .env em {contract['raiz']}: o plugin entra em debugMode e NAO exporta "
+            "PDF/GeoTIFF (so QPT). Remova o arquivo antes de exportar."
+        )
+    sap = args.sap or os.environ.get("FERRAMENTAS_EDICAO_SAP_URL")
+    if not sap:
+        problemas.append(
+            "falta o servidor do SAP: use --sap http://servidor:porta ou a variavel "
+            "FERRAMENTAS_EDICAO_SAP_URL."
+        )
+    tem_login = bool(os.environ.get("FERRAMENTAS_EDICAO_SAP_TOKEN")) or bool(
+        os.environ.get("FERRAMENTAS_EDICAO_SAP_USER") and os.environ.get("FERRAMENTAS_EDICAO_SAP_PASSWORD")
+    )
+    avisos = []
+    if not tem_login:
+        avisos.append(
+            "sem FERRAMENTAS_EDICAO_SAP_USER e FERRAMENTAS_EDICAO_SAP_PASSWORD: o standalone "
+            "pede o login do SAP no prompt."
+        )
+    qgis_dir = find_qgis_dir(args.qgis)
+    if qgis_dir is None or not Path(qgis_dir).exists():
+        problemas.append(
+            "nao achei a pasta de instalacao do QGIS: passe --qgis \"C:\\Program Files\\QGIS 4.0.0\" "
+            "ou defina FERRAMENTAS_EDICAO_QGIS_DIR."
+        )
+    setup_env = Path(contract["raiz"]) / "setup_env.bat"
+    if not setup_env.exists():
+        problemas.append(f"nao achei {setup_env} (entrada headless do plugin).")
+    if os.name != "nt":
+        problemas.append("o setup_env.bat so roda no Windows; fora dele, monte o ambiente a mao.")
+    saida = Path(args.saida)
+    plano = {
+        "modo": "sap",
+        "uuids": list(args.uuid or []),
+        "lote": args.lote,
+        "saida": str(saida),
+        "qgis": str(qgis_dir) if qgis_dir else None,
+        "problemas": problemas,
+        "avisos": avisos,
+    }
+    if problemas:
+        if args.json:
+            print(json.dumps({**plano, "executado": False}, indent=2, ensure_ascii=False))
+        else:
+            print("exportacao BLOQUEADA:")
+            for problema in problemas:
+                print(f"  - {problema}")
+        return 1
+    cmd = carta.build_export_command_sap(
+        setup_env, qgis_dir, saida, args.sap, uuids=args.uuid or None, lote=args.lote,
+        tiff=args.tiff, tiff_sem_grid=args.tiff_sem_grid, sem_mascaras=args.sem_mascaras,
+    )
+    plano["comando"] = subprocess.list2cmdline(carta.mask_command(cmd))
+    if args.dry_run:
+        if args.json:
+            print(json.dumps({**plano, "executado": False}, indent=2, ensure_ascii=False))
+            return 0
+        print(f"plano de exportacao pelo SAP 3.0 (plugin {contract['versao_plugin']})")
+        print(f"  folhas: {'lote ' + str(args.lote) if args.lote is not None else ', '.join(args.uuid)}")
+        print(f"  saida : {saida}")
+        print(f"  qgis  : {qgis_dir}")
+        for aviso in avisos:
+            print(f"  [aviso] {aviso}")
+        print(f"  comando:\n    {plano['comando']}")
+        print("dry-run: nada foi exportado.")
+        return 0
+    saida.mkdir(parents=True, exist_ok=True)
+    for aviso in avisos:
+        print(f"[aviso] {aviso}", file=sys.stderr)
+    print(f"[export] modo SAP 3.0 -> {saida}", file=sys.stderr)
+    code = subprocess.run(cmd).returncode
+    plano["executado"] = True
+    plano["exit_code"] = code
+    if args.json:
+        print(json.dumps(plano, indent=2, ensure_ascii=False))
+    else:
+        print(f"exportacao pelo SAP terminou (exit {code}); o relatorio por folha esta no log acima")
+    return code
+
+
 def cmd_export(args):
     contract = _load_contract()
+    if getattr(args, "sap", None) is not None:
+        return cmd_export_sap(args, contract)
+    if getattr(args, "uuid", None) or getattr(args, "lote", None) is not None:
+        raise SystemExit("ERRO: --uuid e --lote sao do modo SAP: use com --sap.")
+    if not args.jsons:
+        raise SystemExit("ERRO: modo banco: informe os json de carta (arquivos ou pastas).")
     _check_tipo(contract, args.tipo)
     json_paths = _collect_carta_jsons(args.jsons)
     problemas = []
@@ -616,23 +720,15 @@ def cmd_export(args):
             "PDF/GeoTIFF (so QPT). Remova o arquivo antes de exportar."
         )
 
-    # Credenciais do SAP 3.0 (plugin 2.4.0): a carta se le da base versionada pelo
-    # repasse do SAP, e o plugin nao abre banco.
-    sap = args.sap or os.environ.get("FERRAMENTAS_EDICAO_SAP_URL")
-    login = args.login or os.environ.get("FERRAMENTAS_EDICAO_SAP_USER")
-    senha = args.senha or os.environ.get("FERRAMENTAS_EDICAO_SAP_PASSWORD")
-    token = args.token or os.environ.get("FERRAMENTAS_EDICAO_SAP_TOKEN")
-    if not sap:
+    # origem: branch qgis4, ferramentas_edicao_cli/ferramentas_edicao_cli.py (credenciais
+    # do banco de edicao do modo banco)
+    login = args.login or os.environ.get("FERRAMENTAS_EDICAO_DB_USER")
+    senha = args.senha or os.environ.get("FERRAMENTAS_EDICAO_DB_PASSWORD")
+    if not login or not senha:
         problemas.append(
-            "falta o servidor do SAP: use --sap http://servidor:porta ou a variavel "
-            "FERRAMENTAS_EDICAO_SAP_URL."
-        )
-    if not token and (not login or not senha):
-        problemas.append(
-            "faltam credenciais do SAP: use --login/--senha (ou --token) ou as variaveis "
-            "FERRAMENTAS_EDICAO_SAP_USER e FERRAMENTAS_EDICAO_SAP_PASSWORD (ou "
-            "FERRAMENTAS_EDICAO_SAP_TOKEN); a variavel e preferivel, a senha nao fica no "
-            "historico do shell."
+            "faltam credenciais do banco de edicao: use --login/--senha ou as variaveis "
+            "FERRAMENTAS_EDICAO_DB_USER e FERRAMENTAS_EDICAO_DB_PASSWORD (preferivel, "
+            "a senha nao fica no historico do shell)."
         )
 
     qgis_dir = find_qgis_dir(args.qgis)
@@ -719,9 +815,8 @@ def cmd_export(args):
         return 1
 
     cmd = carta.build_export_command(
-        setup_env, qgis_dir, tipo, saida, [r["arquivo"] for r in validos], sap, login, senha,
+        setup_env, qgis_dir, tipo, saida, [r["arquivo"] for r in validos], login,
         tiff=args.tiff, tiff_sem_grid=args.tiff_sem_grid, sem_mascaras=args.sem_mascaras,
-        token=token,
     )
     plano["comando"] = subprocess.list2cmdline(carta.mask_command(cmd))
 
@@ -749,7 +844,7 @@ def cmd_export(args):
     started = referencia_de_frescor(saida)
     # Sem capture: o log do plugin (stderr) sai ao vivo, que e o unico jeito de
     # acompanhar um lote de horas.
-    code = subprocess.run(cmd).returncode
+    code = subprocess.run(cmd, env=carta.export_env(senha)).returncode
 
     # A mensagem final do plugin reflete so o ULTIMO json do lote, entao quem diz o que
     # saiu e o disco, folha a folha.
@@ -818,9 +913,9 @@ def build_parser():
     p_contract.add_argument("--json", action="store_true", help="Saida em JSON.")
     p_contract.set_defaults(func=cmd_contract)
 
-    def add_carta_args(p, saida_required):
-        p.add_argument("jsons", nargs="+", metavar="CARTA.json",
-                       help="Arquivos json de carta ou pastas com eles.")
+    def add_carta_args(p, saida_required, jsons_nargs="+"):
+        p.add_argument("jsons", nargs=jsons_nargs, metavar="CARTA.json",
+                       help="Arquivos json de carta ou pastas com eles (modo banco).")
         p.add_argument("--tipo", help="Produto (-t do standalone). Sem isso, deduz do proprio json.")
         p.add_argument("--saida", required=saida_required, metavar="PASTA",
                        help="Pasta de saida (-ef do standalone).")
@@ -840,15 +935,22 @@ def build_parser():
         "export",
         help="Valida e exporta a carta (PDF/GeoTIFF) via setup_env.bat.",
     )
-    add_carta_args(p_exp, saida_required=True)
+    add_carta_args(p_exp, saida_required=True, jsons_nargs="*")
     p_exp.add_argument("--qgis", metavar="PASTA",
                        help="Pasta de instalacao do QGIS (default: FERRAMENTAS_EDICAO_QGIS_DIR "
                             "ou a mais nova em C:\\Program Files).")
-    p_exp.add_argument("--sap", help="Servidor do SAP 3.0 (default: FERRAMENTAS_EDICAO_SAP_URL).")
-    p_exp.add_argument("--login", help="Usuario do SAP (default: FERRAMENTAS_EDICAO_SAP_USER).")
-    p_exp.add_argument("--senha", help="Senha do SAP (default: FERRAMENTAS_EDICAO_SAP_PASSWORD).")
-    p_exp.add_argument("--token", help="Token de uma sessao do SAP, no lugar de login e senha "
-                                       "(default: FERRAMENTAS_EDICAO_SAP_TOKEN).")
+    # origem: branch qgis4 (modo banco: usuario e senha do banco de edicao)
+    p_exp.add_argument("--login", help="Usuario do banco (default: FERRAMENTAS_EDICAO_DB_USER).")
+    p_exp.add_argument("--senha", help="Senha do banco (default: FERRAMENTAS_EDICAO_DB_PASSWORD).")
+    # Modo SAP 3.0 (plugin 2.5.0): sem json; o login do SAP so por variavel ou prompt.
+    p_exp.add_argument("--sap", nargs="?", const="", default=None, metavar="SERVIDOR",
+                       help="Modo SAP 3.0, sem arquivo (servidor; sem valor: FERRAMENTAS_EDICAO_SAP_URL). "
+                            "Login por FERRAMENTAS_EDICAO_SAP_USER e FERRAMENTAS_EDICAO_SAP_PASSWORD "
+                            "ou pelo prompt.")
+    p_exp.add_argument("--uuid", nargs="+", default=[], metavar="UUID",
+                       help="Modo SAP: uuid_versao das folhas a exportar.")
+    p_exp.add_argument("--lote", type=int, default=None, metavar="ID",
+                       help="Modo SAP: exporta as folhas do lote.")
     p_exp.add_argument("--sem-mascaras", action="store_true", dest="sem_mascaras",
                        help="Desliga as mascaras adicionais (-dam).")
     p_exp.add_argument("--dry-run", action="store_true", dest="dry_run",

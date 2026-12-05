@@ -1,17 +1,19 @@
 # CHANGELOG
 
-## 2.4.0
+## 2.5.0
 
-Mudança de comportamento (SAP 3.0; todos os produtos com camadas vetoriais):
-- A carta deixa de abrir o banco PostgreSQL de edição. As camadas vêm da base versionada do SAP pelo provedor dsgversioning (cópia do módulo de versionamento do SAP Operador em modules/versionamento/, conferida por manifesto SHA-256), sempre só leitura. Dentro de uma atividade do SAP Operador cujo dado de produção é o da carta, lê o clone da atividade; fora dela (standalone, exportação remota, outra atividade), lê a base.
-- Login no SAP como o SAP Operador (cliente ferramentas_edicao), com novo login automático quando o token vence. Com o SAP Operador conectado ao mesmo servidor, a sessão dele é reaproveitada e não se pede senha.
-- O JSON de edição troca o bloco banco pelo bloco fonte {tipo: 'sap', repo_id, dado_producao_id, srid, modelo: {nome, versao}}, gerado pelo SAP por folha. JSON com banco é recusado com o motivo; gere o JSON de novo no SAP. O formulário "Exportar JSON" troca a tabela do banco pela da fonte.
-- O modelo da base (GET /repos/:id/model) é conferido contra fonte.modelo e contra o produto (modelo de orto para Carta Ortoimagem) antes de montar a carta.
-- O recorte das camadas pela folha passa a ser uma expressão relate sobre a moldura densificada (passo de 1e-4 grau) antes de ir ao CRS da camada. A moldura de quatro cantos em UTM corta a folha por uma corda, e a diferença para o paralelo passa de 5 m numa folha de 1:50.000 a 25° S.
-- O grid numérico é conferido na folha (feição dentro da moldura), e não mais na classe inteira.
-- standalone.py: --sap <servidor> obrigatório, e -l/-s passam a ser usuário e senha do SAP; --token aceita o token de uma sessão aberta no lugar deles.
-- Exportação remota: no lugar de usuário e senha do banco, vai o servidor do SAP e o token da sessão (a senha não sai da máquina). O serviço de exportação precisa aceitar sap e token.
-- Saem os campos de usuário e senha do banco da janela de geração e o ConnectionSingleton. O nome da tabela das rotinas de preparo vem do endereço da camada e, sem ele, do nome da camada.
+Absorve a 2.4.0, que não foi publicada: a leitura pelo SAP 3.0 passa a ser um dos dois modos, e o modo banco da 2.3.x volta (decisão do chefe da DGEO de 2026-12-05).
+
+Mudança de comportamento (exportação; todos os produtos com camadas vetoriais):
+- Dois modos, em duas abas do diálogo "Exportar produtos". A pasta de saída, as opções de exportação e "Gerar cartas" valem para a aba aberta.
+- Modo banco (aba "Arquivos JSON (banco)"), o mesmo da 2.3.x: o JSON de edição em arquivo com o bloco banco, e o usuário e a senha do banco digitados na janela (só em memória). Voltam o ConnectionSingleton, a conferência da credencial e da versão do banco pelo DbFactory do DsgTools, a leitura do PostGIS com o filtro st_relate da moldura e a conferência do grid numérico na classe inteira. JSON em arquivo com o bloco fonte é recusado com o motivo: esse bloco só vem do SAP 3.0.
+- Modo SAP 3.0 (aba "Produtos do SAP 3.0"), sem arquivo de JSON: entrar no SAP (login próprio, cliente ferramentas_edicao, ou a sessão do SAP Operador conectado ao mesmo servidor; só SAP 3.x), escolher projeto e lote e marcar as folhas numa lista com busca por MI, INOM ou nome, "Marcar todas", a escala, a fase, a subfase e a situação da produção de cada folha, e um aviso com o que falta quando o JSON da folha não sai. O JSON de cada folha vem do SAP em memória e não se edita no plugin: o ajuste se faz nos metadados do SAP 3.0. O modo é para operador e gerente da produção, e o 403 do SAP diz isso.
+- No modo SAP as camadas vêm da base versionada pelo provedor dsgversioning (cópia do módulo de versionamento do SAP Operador em modules/versionamento/, conferida por manifesto SHA-256), sempre só leitura: do clone da atividade em execução quando o dado de produção é o da folha e a UT da atividade cobre a folha, senão da base. O modelo da base (GET /repos/:id/model) é conferido contra fonte.modelo e contra o produto antes de montar a carta, o recorte é a moldura densificada (passo de 1e-4 grau) levada ao CRS da camada, e o grid numérico é conferido na folha.
+- No modo SAP a folha que falha (sem metadado, sem grid numérico na folha, erro de leitura ou de exportação) fica no relatório do fim, com o motivo, e as outras seguem. O relatório diz de onde cada folha foi lida (o clone da atividade X ou a base).
+- standalone.py: modo banco com -t, -j e -l/-s (usuário e senha do BANCO; sem eles, FERRAMENTAS_EDICAO_DB_USER e FERRAMENTAS_EDICAO_DB_PASSWORD); modo SAP com --sap [servidor] (sem valor, FERRAMENTAS_EDICAO_SAP_URL) e --uuid <uuid_versao ...> ou --lote <id>, com o login do SAP em FERRAMENTAS_EDICAO_SAP_USER e FERRAMENTAS_EDICAO_SAP_PASSWORD (ou FERRAMENTAS_EDICAO_SAP_TOKEN) ou no prompt, nunca em argumento. Sai com código 1 quando alguma folha do modo SAP não saiu.
+- ferramentas_edicao_cli: export no modo banco como na 2.3.x, exceto que a senha do banco vai ao standalone pela variável FERRAMENTAS_EDICAO_DB_PASSWORD e não mais por -s na linha de comando, e export --sap --uuid/--lote no modo SAP, sem json e sem o login na linha de comando; validate recusa o json com o bloco fonte.
+- Sai o algoritmo de exportação remota pelo serviço de edição (runRemoteProductExportAlgorithm), com a ajuda dele.
+- O nome da tabela das rotinas de preparo vem do endereço da camada (PostGIS ou dsgversioning) e, sem ele, do nome da camada.
 
 Mudança de comportamento (todos os produtos, exportação do PDF):
 - O PDF da carta passa a sair rasterizado, a folha inteira a 300 dpi fixos (rasterizeWholeImage), com a georreferência mantida. No PDF vetorial cada leitor desenhava o traço fino do seu jeito: o PDFium (Chrome e Edge) não desenha traço mais fino que 1 pixel de tela, e na Pacaraima (0013-2-NO) a curva de nível normal de 0,1 mm saía com 0,32 mm a 96 dpi e 0,42 mm a 72 dpi, igual à mestra, enquanto o MuPDF e a impressão a mantinham em 0,1 mm. Em imagem, a carta é a mesma em qualquer leitor. O "dpi" do JSON segue valendo para o GeoTIFF exportado pelo plugin.

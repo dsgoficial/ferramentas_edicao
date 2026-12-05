@@ -4,7 +4,7 @@
 
 Plugin QGIS para edição e geração de cartas topográficas e ortoimagens seguindo normas cartográficas brasileiras. Desenvolvido pelo 1º CGEO (Exército Brasileiro).
 
-- **Versão atual:** 2.0.11
+- **Versão atual:** 2.5.0 (dois modos de exportação: banco e SAP 3.0)
 - **QGIS mínimo:** 4.0 (Qt6)
 - **Repositório:** https://github.com/dsgoficial/ferramentas_edicao
 - **Branch principal:** master | **Branch desenvolvimento QGIS4:** qgis4
@@ -43,8 +43,12 @@ ferramentas_edicao/
 
 ## Padrões Arquiteturais
 
-- **Singleton:** CompositionSingleton, ExporterSingleton
-- **Leitura pelo SAP 3.0 (2.4.0):** a carta não abre banco nem GeoPackage. `modules/sap/` faz o login no SAP (`sessao.py`, cliente `ferramentas_edicao`), registra a conexão no módulo DONO do provedor `dsgversioning` (`provedor.py`: o SAP Operador pode ter registrado o provedor antes), lê as camadas só leitura pelo bloco `fonte` do JSON (`fonte.py`), recorta pela moldura densificada (`folha.py`) e casa camada com tabela por `camadas.tabelaDaCamada`. `modules/versionamento/` é CÓPIA do módulo do SAP Operador: não edite aqui; recopie por `python .dev/copiar_versionamento.py` e confira por `python tests/versionamento/conferir_copia_versionamento.py`.
+- **Singleton:** CompositionSingleton, ConnectionSingleton, ExporterSingleton
+- **Dois modos de exportação (2.5.0, decisão do chefe da DGEO de 2026-12-05):** o diálogo "Exportar produtos" tem duas abas, e a pasta de saída, as opções e "Gerar cartas" valem para a aberta.
+  - **Modo banco** (aba "Arquivos JSON (banco)", o modo da branch qgis4): JSON de edição em ARQUIVO com o bloco `banco`, usuário e senha do banco nos campos do diálogo (só em memória) ou em `-l/-s` e `FERRAMENTAS_EDICAO_DB_USER`/`FERRAMENTAS_EDICAO_DB_PASSWORD`. O `ConnectionSingleton` monta a `QgsDataSourceUri`, o `DbFactory` do DsgTools testa a credencial e confere a versão do banco (import tardio em `getAbstractDb`), e o `getLayersFromDB` despacha a URI para o `getLayersFromPostgres` (filtro SQL `st_relate`). Arquivo com o bloco `fonte` é recusado (`jsonStructure.validate_arquivo`).
+  - **Modo SAP 3.0** (aba "Produtos do SAP 3.0", `modules/sap/abaProdutos.py`; `--sap --uuid/--lote` no standalone): sem arquivo e sem editar o JSON no plugin. Login no SAP (`sessao.py`, cliente `ferramentas_edicao`, ou a sessão do SAP Operador), projeto, lote e folhas por `modules/sap/produtos.py` (`/acompanhamento/projetos`, `/acompanhamento/lotes`, `/metadados/json_edicao/lote/:id/folhas`, `/metadados/json_edicao/produto/:uuid`), o JSON de cada folha em memória e validado com `origem=ORIGEM_SAP` (bloco `fonte`, `banco` recusado). As camadas vêm do provedor `dsgversioning` (`provedor.py` registra a conexão no módulo DONO), do clone da atividade em execução quando o dado de produção é o da fonte e a UT cobre a folha, senão da base só leitura (`fonte.escolherRepositorio`), recortadas pela moldura densificada (`folha.py`). Folha que falha fica no relatório do fim (`MapBuildController.relatorioSap`) e não derruba as outras. O modo é para operador e gerente da produção (403 vira essa frase).
+  - Os algoritmos casam camada com tabela por `camadas.tabelaDaCamada`, que serve à camada do PostGIS e à do `dsgversioning`.
+- `modules/versionamento/` é CÓPIA do módulo do SAP Operador: não edite aqui; recopie por `python .dev/copiar_versionamento.py` e confira por `python tests/versionamento/conferir_copia_versionamento.py`.
 - **Factory:** MapBuilder factories para cada tipo de produto
 - **Strategy:** Builders diferentes (TopoMapBuilder, OrthoMapBuilder, OmMapBuilder)
 - **Composition:** Componentes implementam IComponent (build(), updateComposition())
@@ -53,8 +57,8 @@ ferramentas_edicao/
 ## Dependências
 
 - **QGIS API** (qgis.core, qgis.gui, qgis.PyQt)
-- **DsgTools** (plugin obrigatório - AlgRunner, LayerHandler)
-- **SAP 3.0** (servidor com o repasse `/api/versionamento/servico`) e `requests`
+- **DsgTools** (plugin obrigatório - AlgRunner, LayerHandler; `DbFactory` no modo banco)
+- **SAP 3.0** (modo SAP: servidor com o repasse `/api/versionamento/servico` e as rotas de produtos) e `requests`
 - **Python stdlib** (json, os, pathlib, dataclasses, abc)
 
 ## Comandos Úteis
@@ -77,7 +81,7 @@ black .
 
 ## Notas Importantes
 
-- Sem framework de testes automatizados
+- Testes: `ferramentas_edicao_cli/tests` (unittest, sem QGIS) e as provas em `tests/sap/` (`prova_fonte_sap.py`, `prova_dois_modos.py`), scripts que rodam no `python-qgis.bat` do QGIS 4 offscreen contra o servidor falso do SAP Operador e saem com código 1 na falha
 - Sem CI/CD configurado
 - Recursos incluem limites municipais IBGE 2025, estilos QML, templates QPT
 - O plugin é instalado diretamente no diretório de plugins do QGIS

@@ -209,8 +209,14 @@ class EditionPlugin:
         )
         self.dlg.exportFolder.setFilePath(env_dict.get("exportFolder", "D:\\export"))
         self.dlg.jsonConfigs.setFilter("JSON (*.json)")
-        # O login é no SAP, pela janela própria (modules/sap/loginDialog.py),
-        # na hora em que a carta precisa ler a base: o .env não guarda senha.
+        # origem: branch qgis4, editionPlugin.py (usuário e senha do BANCO do modo
+        # banco, só no debugMode; o login do SAP 3.0 é o da aba "Produtos do SAP 3.0")
+        username = env_dict.get("username", None)
+        if username is not None:
+            self.dlg.username.setText(username)
+        password = env_dict.get("password", None)
+        if password is not None:
+            self.dlg.password.setText(password)
 
     def loadEnv(self):
         with open(Path(__file__).parent / ".env") as f:

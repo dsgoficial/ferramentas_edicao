@@ -65,6 +65,24 @@ class EditionPluginDialog(QtWidgets.QDialog, FORM_CLASS):
         self.helpButton.clicked.connect(self.show_help_dialog)
         self.helpJson.clicked.connect(self.open_json_form)
 
+        # A aba "Produtos do SAP 3.0" (modo logado, sem arquivo de JSON). A aba
+        # "Arquivos JSON (banco)" é a janela da qgis4.
+        from ...modules.sap.abaProdutos import AbaProdutosSap
+
+        self.abaSap = AbaProdutosSap(self.tabSap)
+        layoutSap = self.tabSap.layout()
+        if layoutSap is None:
+            layoutSap = QVBoxLayout(self.tabSap)
+        layoutSap.addWidget(self.abaSap)
+
+    def modoAtual(self):
+        """'sap' com a aba "Produtos do SAP 3.0" aberta; 'banco' com a dos arquivos."""
+        return "sap" if self.tabsModo.currentWidget() is self.tabSap else "banco"
+
+    def folhasMarcadas(self):
+        """As folhas marcadas na aba do SAP (os dicts da rota de folhas do lote)."""
+        return self.abaSap.folhasMarcadas()
+
     def _get_plugin_version(self):
         """Lê a versão do plugin a partir do metadata.txt."""
         metadata_path = Path(__file__).parent.parent.parent / "metadata.txt"

@@ -134,8 +134,8 @@ class SessaoSap:
 
     @classmethod
     def deToken(cls, servidor, token):
-        """Sessão de um token já emitido (o serviço de exportação remota):
-        sem credencial, o 401 não tem novo login e vira erro."""
+        """Sessão de um token já emitido (FERRAMENTAS_EDICAO_SAP_TOKEN no
+        standalone): sem credencial, o 401 não tem novo login e vira erro."""
         if not str(token or "").strip():
             raise ErroSap("Token do SAP vazio.")
         return cls(servidor, token=str(token).strip(), origem="token")

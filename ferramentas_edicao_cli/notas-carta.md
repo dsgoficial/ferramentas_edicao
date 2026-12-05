@@ -50,24 +50,26 @@ cerca de um minuto. O `export` avisa quando `--tiff` é pedido para produto topo
 
 ## Credenciais
 
-Desde o plugin 2.4.0 a carta se lê da base versionada do SAP 3.0 (bloco `fonte` do json),
-e o `standalone.py` recebe o servidor (`--sap`) e o usuário e a senha DO SAP (`-l`/`-s`),
-ou o token de uma sessão aberta (`--token`). Argumento fica visível na lista de processos e
-no histórico do shell: prefira as variáveis `FERRAMENTAS_EDICAO_SAP_URL`,
-`FERRAMENTAS_EDICAO_SAP_USER` e `FERRAMENTAS_EDICAO_SAP_PASSWORD` (ou
-`FERRAMENTAS_EDICAO_SAP_TOKEN`). O `export` as usa quando os argumentos não vêm, e a senha e
-o token nunca são impressos (o comando do `--dry-run` sai mascarado). Fora de uma atividade o
-standalone lê a base só leitura, e o repasse do SAP só deixa o gerente ler a base.
+O `standalone.py` recebe usuário e senha do banco por argumento (`-l`/`-s`), e argumento
+fica visível na lista de processos e no histórico do shell. Prefira as variáveis
+`FERRAMENTAS_EDICAO_DB_USER` e `FERRAMENTAS_EDICAO_DB_PASSWORD`: o `export` as usa quando
+`--login`/`--senha` não vêm, e a senha nunca é impressa (o comando do `--dry-run` sai
+mascarado).
+
+No modo SAP 3.0 (`export --sap`, plugin 2.5.0) o login do SAP não vai na linha de comando:
+o standalone lê `FERRAMENTAS_EDICAO_SAP_USER` e `FERRAMENTAS_EDICAO_SAP_PASSWORD` (ou
+`FERRAMENTAS_EDICAO_SAP_TOKEN`), herdadas pelo processo, ou pede no prompt com a senha sem
+eco. Sem interface, o modo SAP lê a base versionada só leitura, e o repasse do SAP só deixa
+o gerente ler a base.
 
 ## Pré-condições que só o run descobre
 
 Não dá para checar sem banco nem QGIS, mas custam a folha inteira quando falham:
 
-- **grid numérico gerado** (a camada `edicao_grid_numerico_p` precisa ter feição na folha, salvo na
+- **grid numérico gerado** (a camada `edicao_grid_numerico_p` não pode estar vazia, salvo na
   1:2.000, em que só o km cheio leva número e a folha pode não ter nenhum);
 - **geometrias válidas** (`ST_IsValid`) nas classes do diagrama de elevação
   (`cobter_massa_dagua_a`, `elemnat_*`): uma inválida aborta a folha;
 - **MDE e imagens intersectando a moldura** (o plugin só compara os extents depois de
   carregar as camadas);
-- **modelo da base compatível com a fonte e com o produto** (o nome e a versão do modelo do
-  repositório iguais aos de `fonte.modelo`, e modelo de orto para carta ortoimagem).
+- **modelagem do banco compatível com o produto** (banco de orto para carta ortoimagem).

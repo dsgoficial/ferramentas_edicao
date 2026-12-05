@@ -204,14 +204,47 @@ class TestComando(unittest.TestCase):
     def test_ordem_e_mascara(self):
         cmd = carta.build_export_command(
             "setup_env.bat", "C:/QGIS", "Carta Topográfica 2.0", "C:/saida",
-            ["a.json", "b.json"], "usuario", "segredo", tiff=True,
+            ["a.json", "b.json"], "usuario", tiff=True,
         )
         self.assertEqual(cmd[:4], ["cmd", "/c", "setup_env.bat", "C:/QGIS"])
         self.assertIn("-et", cmd)
         # -j tem nargs='+' no standalone: precisa ser o ultimo, senao engole a flag seguinte.
         self.assertEqual(cmd[cmd.index("-j") + 1:], ["a.json", "b.json"])
-        self.assertNotIn("segredo", carta.mask_command(cmd))
-        self.assertIn("segredo", cmd)
+        # Reprova a qgis4: la a senha ia na linha (-s segredo) e so a mascara a escondia.
+        self.assertNotIn("-s", cmd)
+        self.assertEqual(carta.export_env("segredo", base={})["FERRAMENTAS_EDICAO_DB_PASSWORD"], "segredo")
+
+    def test_modo_sap_sem_json_sem_tipo_e_sem_senha(self):
+        # Plugin 2.5.0: no 019f0b0e (sap3) nao havia build_export_command_sap, e o
+        # export so existia com json em arquivo e o login do SAP na linha (-l/-s/--token).
+        cmd = carta.build_export_command_sap(
+            "setup_env.bat", "C:/QGIS", "C:/saida", "http://sap", uuids=["u1", "u2"], tiff=True,
+        )
+        self.assertEqual(cmd[:4], ["cmd", "/c", "setup_env.bat", "C:/QGIS"])
+        self.assertNotIn("-j", cmd)
+        self.assertNotIn("-t", cmd)
+        for flag in ("-l", "-s", "--login", "--senha", "--token"):
+            self.assertNotIn(flag, cmd)
+        self.assertEqual(cmd[cmd.index("--sap") + 1], "http://sap")
+        # --uuid tem nargs='+': fica por ultimo.
+        self.assertEqual(cmd[cmd.index("--uuid") + 1:], ["u1", "u2"])
+        por_lote = carta.build_export_command_sap(
+            "setup_env.bat", "C:/QGIS", "C:/saida", "", lote=7,
+        )
+        # --sap sem valor: o standalone usa FERRAMENTAS_EDICAO_SAP_URL.
+        self.assertEqual(por_lote[por_lote.index("--sap") + 1:], ["--lote", "7"])
+        with self.assertRaises(ValueError):
+            carta.build_export_command_sap("s.bat", "q", "o", "x", uuids=["u"], lote=1)
+        with self.assertRaises(ValueError):
+            carta.build_export_command_sap("s.bat", "q", "o", "x")
+
+    def test_standalone_tem_os_dois_modos(self):
+        # No 019f0b0e o standalone tinha --sap obrigatorio e nao tinha --uuid nem --lote.
+        specs = {f: spec for spec in pc.standalone_arguments() for f in spec["flags"]}
+        for esperado in ("--sap", "--uuid", "--lote", "-l", "-s", "-j"):
+            self.assertIn(esperado, specs)
+        self.assertFalse(specs["--sap"].get("required", False))
+        self.assertNotIn("--token", specs)
 
 
 class TestValidacaoCompleta(unittest.TestCase):
@@ -236,8 +269,7 @@ class TestValidacaoCompleta(unittest.TestCase):
             "nome": "TESTE",
             "licenca_produto": self.contrato["licencas"][0],
             "mde_diagrama_elevacao": {"caminho_mde": str(self.mde), "epsg": "4326"},
-            "fonte": {"tipo": "sap", "repo_id": "r", "dado_producao_id": 1, "srid": 31982,
-                      "modelo": {"nome": "EDGV Topo 2.0", "versao": "0.20.0"}},
+            "banco": {"servidor": "h", "porta": 5432, "nome": "b"},
             "fases": [{"nome": "Edição", "executantes": [{"nome": "1 CGEO", "ano": "2026"}]}],
             "info_tecnica": {
                 "data_criacao": "2026-07-25",
@@ -263,19 +295,19 @@ class TestValidacaoCompleta(unittest.TestCase):
 
     def test_dict_ausente_nao_repete_os_filhos_no_relatorio(self):
         data = self.carta_valida()
-        del data["fonte"]
+        del data["banco"]
         mensagens = self.mensagens(self.validar(data)) + self.mensagens(self.validar(data), "aviso")
-        self.assertEqual([m for m in mensagens if "fonte" in m], ["falta a chave obrigatoria fonte"])
+        self.assertEqual([m for m in mensagens if "banco" in m], ["falta a chave obrigatoria banco"])
 
-    def test_bloco_banco_e_recusado(self):
-        # Plugin 2.4.0 (SAP 3.0): o json antigo, com `banco` e sem `fonte`, e erro com o
-        # motivo. No 2.3.16 o schema exigia `banco`, e este json passava sem erro.
+    def test_bloco_fonte_em_arquivo_e_recusado(self):
+        # Plugin 2.5.0: o bloco fonte so vem do SAP, sem arquivo. No 019f0b0e (sap3) o
+        # json com fonte e sem banco passava, e o com banco era o recusado.
         data = self.carta_valida()
-        del data["fonte"]
-        data["banco"] = {"servidor": "h", "porta": 5432, "nome": "b"}
+        data["fonte"] = {"tipo": "sap", "repo_id": "r", "dado_producao_id": 1, "srid": 31982,
+                         "modelo": {"nome": "EDGV Topo 2.0", "versao": "0.20.0"}}
         erros = self.mensagens(self.validar(data))
-        self.assertTrue(any("bloco banco" in m for m in erros), erros)
-        self.assertIn("falta a chave obrigatoria fonte", erros)
+        self.assertTrue(any("bloco fonte" in m and "Produtos do SAP 3.0" in m for m in erros), erros)
+        self.assertEqual(self.mensagens(self.validar(self.carta_valida())), [])
 
     def test_sem_tipo_produto(self):
         data = self.carta_valida()
@@ -369,8 +401,7 @@ class TestCliExport(unittest.TestCase):
             "inom": "SF-22-Y-D-II-4-SE",
             "nome": "TESTE",
             "mde_diagrama_elevacao": {"caminho_mde": str(mde), "epsg": "4326"},
-            "fonte": {"tipo": "sap", "repo_id": "r", "dado_producao_id": 1, "srid": 31982,
-                      "modelo": {"nome": "EDGV Topo 2.0", "versao": "0.20.0"}},
+            "banco": {"servidor": "h", "porta": 5432, "nome": "b"},
             "fases": [{"nome": "Edição", "executantes": [{"nome": "1 CGEO", "ano": "2026"}]}],
             "info_tecnica": {
                 "data_criacao": "2026-07-25", "pec_planimetrico": "A", "pec_altimetrico": "A",
@@ -381,9 +412,8 @@ class TestCliExport(unittest.TestCase):
         for nome in ("a.json", "b.json"):
             (self.dir / nome).write_text(json.dumps(base, ensure_ascii=False), encoding="utf-8")
         self.env = dict(os.environ)
-        os.environ["FERRAMENTAS_EDICAO_SAP_URL"] = "http://sap.invalid"
-        os.environ["FERRAMENTAS_EDICAO_SAP_USER"] = "u"
-        os.environ["FERRAMENTAS_EDICAO_SAP_PASSWORD"] = "p"
+        os.environ["FERRAMENTAS_EDICAO_DB_USER"] = "u"
+        os.environ["FERRAMENTAS_EDICAO_DB_PASSWORD"] = "p"
         os.environ.setdefault("FERRAMENTAS_EDICAO_QGIS_DIR", str(self.dir))
 
     def tearDown(self):
@@ -421,8 +451,35 @@ class TestCliExport(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("--sobrescrever", saida)
 
+    def test_modo_sap_dry_run_sem_json_e_sem_senha_no_comando(self):
+        # Plugin 2.5.0. No 019f0b0e o export exigia json (nargs='+') e nao tinha --uuid
+        # nem --lote: este argv nem passava do argparse.
+        os.environ["FERRAMENTAS_EDICAO_SAP_URL"] = "http://sap.invalid"
+        os.environ["FERRAMENTAS_EDICAO_SAP_USER"] = "u"
+        os.environ["FERRAMENTAS_EDICAO_SAP_PASSWORD"] = "segredo-sap"
+        code, saida = self.run_cli(
+            ["export", "--sap", "--lote", "7", "--saida", str(self.dir / "saida"), "--dry-run"]
+        )
+        self.assertEqual(code, 0, saida)
+        self.assertIn("--lote 7", saida)
+        self.assertNotIn("segredo-sap", saida)
+        self.assertNotIn(" -j ", saida)
+
+    def test_modo_sap_pede_uuid_ou_lote_e_recusa_json(self):
+        code, saida = self.run_cli(
+            ["export", "--sap", "http://sap.invalid", "--saida", str(self.dir / "saida"), "--dry-run"]
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("--uuid", saida)
+        code, saida = self.run_cli(
+            ["export", str(self.dir / "a.json"), "--sap", "http://sap.invalid", "--lote", "7",
+             "--saida", str(self.dir / "saida"), "--dry-run"]
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("nao aceita json", saida)
+
     def test_sem_credencial_bloqueia(self):
-        del os.environ["FERRAMENTAS_EDICAO_SAP_PASSWORD"]
+        del os.environ["FERRAMENTAS_EDICAO_DB_PASSWORD"]
         code, saida = self.run_cli(
             ["export", str(self.dir / "a.json"), "--saida", str(self.dir / "saida"), "--dry-run"]
         )

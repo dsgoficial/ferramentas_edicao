@@ -29,6 +29,8 @@ from qgis.core import (
     QgsRectangle,
 )
 
+# origem: branch qgis4, config/jsonStructure.py (o data_structure com o bloco banco,
+# o do JSON de edição em ARQUIVO; o do SAP sai de schema_for, abaixo)
 data_structure = {
     "Carta Ortoimagem": [
         {"key": "tipo_produto", "type": str, "children": None, "required": True},
@@ -123,22 +125,12 @@ data_structure = {
         },
         {"key": "dpi", "type": int, "children": None, "required": False},
         {
-            "key": "fonte",
+            "key": "banco",
             "type": dict,
             "children": [
-                {"key": "tipo", "type": str, "children": None, "required": True},
-                {"key": "repo_id", "type": str, "children": None, "required": True},
-                {"key": "dado_producao_id", "type": int, "children": None, "required": True},
-                {"key": "srid", "type": int, "children": None, "required": True},
-                {
-                    "key": "modelo",
-                    "type": dict,
-                    "children": [
-                        {"key": "nome", "type": str, "children": None, "required": True},
-                        {"key": "versao", "type": str, "children": None, "required": True},
-                    ],
-                    "required": True,
-                },
+                {"key": "servidor", "type": str, "children": None, "required": True},
+                {"key": "porta", "type": int, "children": None, "required": True},
+                {"key": "nome", "type": str, "children": None, "required": True},
             ],
             "required": True,
         },
@@ -316,22 +308,12 @@ data_structure = {
         },
         {"key": "dpi", "type": int, "children": None, "required": False},
         {
-            "key": "fonte",
+            "key": "banco",
             "type": dict,
             "children": [
-                {"key": "tipo", "type": str, "children": None, "required": True},
-                {"key": "repo_id", "type": str, "children": None, "required": True},
-                {"key": "dado_producao_id", "type": int, "children": None, "required": True},
-                {"key": "srid", "type": int, "children": None, "required": True},
-                {
-                    "key": "modelo",
-                    "type": dict,
-                    "children": [
-                        {"key": "nome", "type": str, "children": None, "required": True},
-                        {"key": "versao", "type": str, "children": None, "required": True},
-                    ],
-                    "required": True,
-                },
+                {"key": "servidor", "type": str, "children": None, "required": True},
+                {"key": "porta", "type": int, "children": None, "required": True},
+                {"key": "nome", "type": str, "children": None, "required": True},
             ],
             "required": True,
         },
@@ -616,22 +598,12 @@ data_structure = {
         },
         {"key": "dpi", "type": int, "children": None, "required": False},
         {
-            "key": "fonte",
+            "key": "banco",
             "type": dict,
             "children": [
-                {"key": "tipo", "type": str, "children": None, "required": True},
-                {"key": "repo_id", "type": str, "children": None, "required": True},
-                {"key": "dado_producao_id", "type": int, "children": None, "required": True},
-                {"key": "srid", "type": int, "children": None, "required": True},
-                {
-                    "key": "modelo",
-                    "type": dict,
-                    "children": [
-                        {"key": "nome", "type": str, "children": None, "required": True},
-                        {"key": "versao", "type": str, "children": None, "required": True},
-                    ],
-                    "required": True,
-                },
+                {"key": "servidor", "type": str, "children": None, "required": True},
+                {"key": "porta", "type": int, "children": None, "required": True},
+                {"key": "nome", "type": str, "children": None, "required": True},
             ],
             "required": True,
         },
@@ -823,22 +795,12 @@ data_structure = {
         },
         {"key": "dpi", "type": int, "children": None, "required": False},
         {
-            "key": "fonte",
+            "key": "banco",
             "type": dict,
             "children": [
-                {"key": "tipo", "type": str, "children": None, "required": True},
-                {"key": "repo_id", "type": str, "children": None, "required": True},
-                {"key": "dado_producao_id", "type": int, "children": None, "required": True},
-                {"key": "srid", "type": int, "children": None, "required": True},
-                {
-                    "key": "modelo",
-                    "type": dict,
-                    "children": [
-                        {"key": "nome", "type": str, "children": None, "required": True},
-                        {"key": "versao", "type": str, "children": None, "required": True},
-                    ],
-                    "required": True,
-                },
+                {"key": "servidor", "type": str, "children": None, "required": True},
+                {"key": "porta", "type": int, "children": None, "required": True},
+                {"key": "nome", "type": str, "children": None, "required": True},
             ],
             "required": True,
         },
@@ -969,21 +931,79 @@ def find_missing_sarp_configuration_keys(input_dict: dict) -> set:
 
     return missing
 
+
+# Os dois modos do plugin (2.5.0, decisão do chefe da DGEO de 2026-12-05) ------------
+#
+# - ARQUIVO (modo banco, aba "Arquivos JSON (banco)"): o JSON de edição do SAP 2.3.5,
+#   com o bloco `banco` {servidor, porta, nome}; o plugin conecta no PostGIS com o
+#   usuário e a senha digitados no diálogo. É o `data_structure` acima, o da qgis4.
+#   O bloco `fonte` em ARQUIVO é recusado: o JSON com fonte só vem do SAP 3.0, em
+#   memória, pela aba "Produtos do SAP 3.0".
+# - SAP (aba "Produtos do SAP 3.0", standalone --sap): o JSON vem de
+#   GET /api/metadados/json_edicao/produto/:uuid, com o bloco `fonte`
+#   {tipo: 'sap', repo_id, dado_producao_id, srid, modelo: {nome, versao}} no lugar
+#   de `banco`, e nunca passa por arquivo.
+
+ORIGEM_ARQUIVO = "arquivo"
+ORIGEM_SAP = "sap"
 FONTE_TIPO_SAP = "sap"
-BANCO_RECUSADO = (
-    "O bloco banco (servidor, porta e nome do banco) não é mais aceito no JSON de edição: "
-    "a carta se lê da base versionada do SAP, pelo bloco fonte "
-    "{tipo: 'sap', repo_id, dado_producao_id, srid, modelo: {nome, versao}}. "
-    "Gere o JSON de novo no SAP."
+
+FONTE_SCHEMA = {
+    "key": "fonte",
+    "type": dict,
+    "children": [
+        {"key": "tipo", "type": str, "children": None, "required": True},
+        {"key": "repo_id", "type": str, "children": None, "required": True},
+        {"key": "dado_producao_id", "type": int, "children": None, "required": True},
+        {"key": "srid", "type": int, "children": None, "required": True},
+        {
+            "key": "modelo",
+            "type": dict,
+            "children": [
+                {"key": "nome", "type": str, "children": None, "required": True},
+                {"key": "versao", "type": str, "children": None, "required": True},
+            ],
+            "required": True,
+        },
+    ],
+    "required": True,
+}
+
+FONTE_EM_ARQUIVO_RECUSADA = (
+    "O arquivo traz o bloco fonte (base versionada do SAP 3.0), que só vale no modo logado: "
+    "JSON com fonte não se usa em arquivo. Para exportar pelo SAP 3.0, entre na aba "
+    "\"Produtos do SAP 3.0\" e marque a folha (o JSON vem do SAP, sem arquivo); "
+    "para o modo banco, use o JSON de edição com o bloco banco {servidor, porta, nome}."
+)
+BANCO_NO_SAP_RECUSADO = (
+    "O JSON de edição que o SAP 3.0 devolveu traz o bloco banco, que só vale em arquivo "
+    "(modo banco): no modo logado a carta se lê da base versionada, pelo bloco fonte."
 )
 
 
+def schema_for(product_type: str, origem: str = ORIGEM_ARQUIVO) -> list:
+    """O schema do produto para a origem do JSON: em ARQUIVO o `data_structure` (com
+    `banco`); do SAP, o mesmo com `fonte` no lugar de `banco`."""
+    schema = data_structure[product_type]
+    if origem != ORIGEM_SAP:
+        return schema
+    return [FONTE_SCHEMA if item.get("key") == "banco" else item for item in schema]
+
+
+def validate_arquivo(input_dict: dict) -> str:
+    """'' quando o JSON de ARQUIVO não traz `fonte`; senão, a mensagem que manda
+    usar a aba "Produtos do SAP 3.0"."""
+    if "fonte" in input_dict:
+        return FONTE_EM_ARQUIVO_RECUSADA
+    return ""
+
+
 def validate_fonte(input_dict: dict) -> str:
-    """'' quando o JSON não traz `banco` e, se traz `fonte`, ela é do SAP;
-    senão, a mensagem. A falta de `fonte` fica com validate_dict (a Carta
+    """'' quando o JSON que veio do SAP não traz `banco` e, se traz `fonte`, ela é
+    do SAP; senão, a mensagem. A falta de `fonte` fica com validate_dict (a Carta
     Ortoimagem SARP não tem camadas vetoriais e não leva fonte)."""
     if "banco" in input_dict:
-        return BANCO_RECUSADO
+        return BANCO_NO_SAP_RECUSADO
     fonte = input_dict.get("fonte")
     if fonte is None:
         return ""
@@ -994,14 +1014,17 @@ def validate_fonte(input_dict: dict) -> str:
     return ""
 
 
-def validate_dict(input_dict: dict, product_type: str) -> bool:
-    if validate_fonte(input_dict):
+def validate_dict(input_dict: dict, product_type: str, origem: str = ORIGEM_ARQUIVO) -> bool:
+    if origem == ORIGEM_SAP:
+        if validate_fonte(input_dict):
+            return False
+    elif validate_arquivo(input_dict):
         return False
     # Validação das chaves obrigatórias gerais
     if not validate_keys(
         input_dict=input_dict,
         required=True,
-        reference_schema=data_structure[product_type],
+        reference_schema=schema_for(product_type, origem),
     ):
         return False
 
@@ -1013,10 +1036,12 @@ def validate_dict(input_dict: dict, product_type: str) -> bool:
     return True
 
 
-def find_missing_required_keys_on_dict(input_dict: dict, product_type: str):
+def find_missing_required_keys_on_dict(
+    input_dict: dict, product_type: str, origem: str = ORIGEM_ARQUIVO
+):
     missing = find_missing_required_keys(
         input_dict=input_dict,
-        reference_schema=data_structure[product_type],
+        reference_schema=schema_for(product_type, origem),
     )
 
     if product_type == SARP_PRODUCT_TYPE:
