@@ -4,10 +4,10 @@
 
 Plugin QGIS para edição e geração de cartas topográficas e ortoimagens seguindo normas cartográficas brasileiras. Desenvolvido pelo 1º CGEO (Exército Brasileiro).
 
-- **Versão atual:** 2.0.11
+- **Versão atual:** 2.3.18
 - **QGIS mínimo:** 4.0 (Qt6)
 - **Repositório:** https://github.com/dsgoficial/ferramentas_edicao
-- **Branch principal:** master | **Branch desenvolvimento QGIS4:** qgis4
+- **Branches vivas:** `qgis4` (esta, a produção do SAP 2.3.5, 2.3.x) e `sap3` (o plugin do SAP 3.0, 2.5.x). A `master` é legada: não recebe trabalho. A `sap3` substitui a `qgis4` no lançamento do SAP 3.0; até lá as duas convivem, e a `qgis4` só recebe a manutenção da produção do 2.3.5. Confira por `git ls-remote --heads origin`.
 
 ## Estrutura do Projeto
 

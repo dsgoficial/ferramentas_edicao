@@ -35,6 +35,13 @@ licença é opcional. Então:
 
 Os blocos `*_passa` (licença ausente, nula ou uma das duas) passam nos dois
 códigos: a correção não pode recusar o que era certo.
+
+`aceitas_quadro_com_o_nome_da_licenca` (2.3.18, pendência decidida pelo chefe da
+DGEO em 2026-12-05): o quadro do "CC-BY-NC-SA 4.0" se chamava
+reproductionRights_CC-BY-SA_4_0.qpt, o nome da OUTRA licença. Passa a
+reproductionRights_CC-BY-NC-SA_4_0.qpt, e o arquivo de nome enganoso não existe
+mais. Reprova o código até 596f2418 (2.3.17), onde o licenseDict apontava o nome
+velho.
 """
 import argparse
 import json
@@ -143,6 +150,11 @@ def principal():
     check("aceitas_quadro_nc_e_o_naocomercial",
           "NãoComercial" in textos["CC-BY-NC-SA 4.0"] and "NãoComercial" not in textos["CC-BY-SA 4.0"]
           and "CompartilhaIgual" in textos["CC-BY-SA 4.0"], None)
+    quadroNc = Path(quadros.get("CC-BY-NC-SA 4.0") or "")
+    enganoso = quadroNc.parent / "reproductionRights_CC-BY-SA_4_0.qpt"
+    check("aceitas_quadro_com_o_nome_da_licenca",
+          quadroNc.name == "reproductionRights_CC-BY-NC-SA_4_0.qpt" and quadroNc.is_file() and not enganoso.exists(),
+          {"quadro_nc": quadroNc.name, "nome_enganoso_existe": enganoso.exists()})
 
     # 2. O validador, nos dois modos ---------------------------------------------------------
     base = {"arquivo": exemplo(jsonStructure.data_structure[PRODUTO])}

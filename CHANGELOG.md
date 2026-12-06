@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2.3.18
+
+Manutenção:
+- O quadro de direitos de reprodução do "CC-BY-NC-SA 4.0" se chamava reproductionRights_CC-BY-SA_4_0.qpt, o nome da outra licença; passa a reproductionRights_CC-BY-NC-SA_4_0.qpt, com o mesmo conteúdo e a mesma escolha pela licenca_produto. A carta impressa não muda.
+- CLAUDE.md do plugin: as branches vivas são a qgis4 (SAP 2.3.5) e a sap3 (SAP 3.0); a master é legada.
+
 ## 2.3.17
 
 Correção de bug (exportação, todos os produtos):
