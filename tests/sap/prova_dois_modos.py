@@ -63,6 +63,24 @@ também o comportamento, para a reprovação não depender só do import:
   por tipo, e o modo banco não derruba a sessão do SAP nem o inverso.
 - `banco_json_fonte_*`: no modo banco, o arquivo com `fonte` é recusado antes
   de pedir o construtor da carta.
+- `fundo_*` (pendência do lançamento decidida em 2026-12-05): a aba, o login e a
+  exportação em lote pelo SAP rodam em segundo plano. Com o servidor falso LENTO
+  (atraso por rota), um relógio de 20 ms na linha principal mede o maior vão do
+  laço de eventos enquanto o pedido corre: a chamada volta na hora e o vão fica
+  abaixo do atraso. O cancelamento (aba, login e lote) devolve a interface antes
+  de o servidor responder, e a resposta atrasada é ignorada. Cada pedido ao SAP
+  é registrado com a linha em que rodou (fora da principal) e cada passo que mexe
+  em widget ou monta a carta também (na principal). No lote, a folha com erro
+  inesperado (KeyError na moldura) fica no relatório e as outras seguem, o
+  progresso diz "Folha i de N", e o relatório só aparece depois de a janela de
+  progresso fechar.
+
+  Como reprova o código anterior (sap3 em 95970000, `git archive 95970000` numa
+  pasta `ferramentas_edicao` passada em --plugin-pai): lá a aba, o login e o run
+  do modo SAP pedem na linha principal com o cursor de espera, então a chamada
+  leva o atraso inteiro, o laço de eventos fica parado o atraso inteiro, os
+  pedidos rodam na linha principal, não há cancelamento, e o KeyError de uma
+  folha derruba o lote.
 """
 import argparse
 import ast
@@ -76,6 +94,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import traceback
 from argparse import Namespace
 from http.server import ThreadingHTTPServer
@@ -158,6 +177,63 @@ def exemplo(schema):
     return saida
 
 
+def esperar(condicao, segundos=10.0, aoGirar=None):
+    """Gira o laço de eventos (as QgsTask entregam o resultado nele) até a condição
+    valer ou o tempo acabar; devolve a condição."""
+    from qgis.PyQt.QtCore import QCoreApplication
+
+    limite = time.perf_counter() + segundos
+    while time.perf_counter() < limite:
+        QCoreApplication.processEvents()
+        if aoGirar is not None:
+            aoGirar()
+        if condicao():
+            return True
+        time.sleep(0.005)
+    QCoreApplication.processEvents()
+    return bool(condicao())
+
+
+def ocupada(objeto):
+    """O objeto tem pedido em voo? (o código anterior não tinha `ocupada`: pedia na
+    linha principal e já voltava com a resposta)."""
+    funcao = getattr(objeto, "ocupada", None)
+    return bool(funcao()) if callable(funcao) else False
+
+
+class Batimento:
+    """Relógio de 20 ms na linha principal: o maior vão entre dois toques é o tempo
+    em que o laço de eventos ficou parado (a interface congelada)."""
+
+    def __init__(self):
+        from qgis.PyQt.QtCore import QTimer
+
+        self.marcas = []
+        self.relogio = QTimer()
+        self.relogio.setInterval(20)
+        self.relogio.timeout.connect(lambda: self.marcas.append(time.perf_counter()))
+
+    def medir(self, acao, condicao, segundos=10.0, aoGirar=None):
+        """Roda `acao()` e espera `condicao`; devolve o tempo da chamada, o maior vão
+        do laço e o total, em segundos."""
+        self.marcas = []
+        self.relogio.start()
+        t0 = time.perf_counter()
+        acao()
+        chamada = time.perf_counter() - t0
+        chegou = esperar(condicao, segundos, aoGirar)
+        t1 = time.perf_counter()
+        self.relogio.stop()
+        pontos = [t0] + [m for m in self.marcas if t0 <= m <= t1] + [t1]
+        vao = max(b - a for a, b in zip(pontos, pontos[1:]))
+        return {"chamada_s": round(chamada, 3), "maior_vao_s": round(vao, 3), "total_s": round(t1 - t0, 3),
+                "chegou": chegou}
+
+
+def naPrincipal():
+    return threading.current_thread() is threading.main_thread()
+
+
 def portaFechada():
     """Uma porta do loopback sem ninguém ouvindo: a conexão é recusada na hora."""
     s = socket.socket()
@@ -198,6 +274,8 @@ def iniciarComProdutos(falso):
     estado.semPerfil = False
     estado.folhas = []
     estado.jsons = {}
+    # {prefixo do caminho: segundos}: o servidor LENTO do bloco `fundo_*`.
+    estado.atrasos = {}
 
     def envelope(dados):
         return {"version": "3.32.0", "success": True, "message": "ok", "dados": dados}
@@ -240,6 +318,10 @@ def iniciarComProdutos(falso):
 
     def _route(self, method):
         path = urlsplit(self.path).path
+        for prefixo, segundos in list(estado.atrasos.items()):
+            if path.startswith(prefixo):
+                time.sleep(segundos)
+                break
         if method == "GET":
             with estado.lock:
                 resposta = produtos(path)
@@ -503,10 +585,12 @@ def principal():
     QtWidgets.QMessageBox.warning = staticmethod(lambda parent, titulo, texto, *a, **k: avisos.append(texto))
     aba = abaMod.AbaProdutosSap()
     aba.carregarProjetos()
+    esperar(lambda: not ocupada(aba))
     aba.comboProjeto.setCurrentIndex(aba.comboProjeto.findText("Projeto de Foz"))
     check("aba_lote_do_projeto", [aba.comboLote.itemText(i) for i in range(aba.comboLote.count())]
           == ["Escolha o lote", "Lote de Foz"], None)
     aba.comboLote.setCurrentIndex(1)
+    esperar(lambda: not ocupada(aba))
     tabela = aba.tabela
 
     def celula(linha, coluna):
@@ -536,6 +620,7 @@ def principal():
           and aba.folhasMarcadas()[0]["faltas"] == [], None)
     estado.semPerfil = True
     aba.carregarFolhas()
+    esperar(lambda: not ocupada(aba))
     check("aba_403_frase_do_perfil", avisos and "operador e gerente da produção" in avisos[-1]
           and tabela.rowCount() == 0, avisos[-1:] if avisos else None)
     estado.semPerfil = False
@@ -570,6 +655,8 @@ def principal():
     # 7. Exportação de três folhas pelo SAP, sem arquivo ----------------------------------------
     exportadas = []
     lidas = []
+    # (passo, rodou na linha principal?) da montagem e da exportação da carta.
+    linhasDaCarta = []
 
     class Composicao:
         def clone(self):
@@ -583,6 +670,7 @@ def principal():
         dados = None
 
         def export(self, composicao):
+            linhasDaCarta.append(("export", naPrincipal()))
             nome = self.dados["inom"] + ".pdf"
             (saidaExport / nome).write_bytes(b"%PDF-prova")
             exportadas.append(nome)
@@ -595,6 +683,7 @@ def principal():
             self.dados, self.defaults, self.conexao, self.feicao = dados, defaults, conexao, feicao
 
         def run(self, debugMode):
+            linhasDaCarta.append(("run", naPrincipal()))
             # Lê as camadas como o construtor de verdade (getLayersFromDB), pela fonte da folha.
             camadas, _ = MapBuilderUtils().getLayersFromDB(
                 self.conexao, self.dados, self.defaults, productPath, "map", soGrid, self.feicao)
@@ -706,7 +795,325 @@ def principal():
           retorno is None and pedidosDeConstrutor == [] and controladorBanco.relatorioSap is None,
           {"construtor": pedidosDeConstrutor})
 
+    segundoPlano(locals())
+    esperar(lambda: QgsApplication.taskManager().countActiveTasks() == 0, 15)
     servidor.shutdown()
+
+
+def segundoPlano(ambiente):
+    """10. A aba, o login e a exportação em lote em segundo plano (bloco `fundo_*`)."""
+    from qgis.PyQt import QtCore, QtWidgets
+    from ferramentas_edicao.modules.sap import abaProdutos as abaMod
+    from ferramentas_edicao.modules.sap import fonte as fonteMod
+    from ferramentas_edicao.modules.sap import loginDialog as loginMod
+    from ferramentas_edicao.modules.sap import sessao as sessaoSap
+    from ferramentas_edicao.modules.sap.sessao import SessaoSap
+    from ferramentas_edicao.config.configDefaults import ConfigDefaults
+
+    estado, url = ambiente["estado"], ambiente["url"]
+    Controlador, exportadas = ambiente["Controlador"], ambiente["exportadas"]
+    Composicoes, linhasDaCarta = ambiente["Composicoes"], ambiente["linhasDaCarta"]
+    jsonDaFolha, saidaExport = ambiente["jsonDaFolha"], ambiente["saidaExport"]
+    avisos = ambiente["avisos"]
+    batimento = Batimento()
+    ATRASO = 1.5
+    LIMITE_CHAMADA = 0.3
+    LIMITE_VAO = 0.6
+
+    # Cada pedido ao SAP com a linha em que rodou.
+    pedidosSap = []
+    enviarOriginal = SessaoSap._enviar
+
+    def enviarEspiao(self, metodo, caminho, corpo=None, comToken=True):
+        pedidosSap.append((caminho, naPrincipal()))
+        return enviarOriginal(self, metodo, caminho, corpo, comToken)
+
+    SessaoSap._enviar = enviarEspiao
+    linhasDaFonte = []
+    originaisDaFonte = {n: fonteMod.FonteSap.__dict__[n] for n in ("conferirModelo", "temFeicaoNaFolha")}
+    for nome in ("conferirModelo", "temFeicaoNaFolha"):
+        original = getattr(fonteMod.FonteSap, nome)
+
+        def espiao(self, *a, _original=original, _nome=nome, **k):
+            linhasDaFonte.append((_nome, naPrincipal()))
+            return _original(self, *a, **k)
+
+        setattr(fonteMod.FonteSap, nome, espiao)
+
+    def foraDaPrincipal(registros, prefixo):
+        alvo = [r for r in registros if r[0].startswith(prefixo)]
+        return bool(alvo) and not any(principal for _, principal in alvo), alvo
+
+    try:
+        # 10.1 A aba: projetos e folhas com o servidor lento -----------------------------
+        aba = abaMod.AbaProdutosSap()
+        linhasDaAba = []
+        for nome in ("_preencher", "_erro"):
+            original = getattr(aba, nome)
+
+            def espiao(*a, _original=original, _nome=nome, **k):
+                linhasDaAba.append((_nome, naPrincipal()))
+                return _original(*a, **k)
+
+            setattr(aba, nome, espiao)
+        estado.atrasos = {"/api/acompanhamento/": ATRASO}
+        del pedidosSap[:]
+        medida = batimento.medir(aba.carregarProjetos, lambda: aba.comboProjeto.count() > 1, ATRASO + 5)
+        check("fundo_aba_projetos_sem_congelar",
+              medida["chegou"] and medida["chamada_s"] < LIMITE_CHAMADA and medida["maior_vao_s"] < LIMITE_VAO,
+              medida)
+        ok, alvo = foraDaPrincipal(pedidosSap, "/acompanhamento/")
+        check("fundo_aba_projetos_rede_fora_da_principal", ok, alvo)
+        aba.comboProjeto.setCurrentIndex(aba.comboProjeto.findText("Projeto de Foz"))
+        estado.atrasos = {"/api/metadados/json_edicao/lote/": ATRASO}
+        del pedidosSap[:]
+        medida = batimento.medir(lambda: aba.comboLote.setCurrentIndex(1), lambda: aba.tabela.rowCount() == 3,
+                                 ATRASO + 5)
+        check("fundo_aba_folhas_sem_congelar",
+              medida["chegou"] and medida["chamada_s"] < LIMITE_CHAMADA and medida["maior_vao_s"] < LIMITE_VAO,
+              medida)
+        ok, alvo = foraDaPrincipal(pedidosSap, "/metadados/json_edicao/lote/")
+        check("fundo_aba_folhas_rede_fora_da_principal", ok, alvo)
+        check("fundo_aba_widgets_na_principal",
+              any(n == "_preencher" for n, _ in linhasDaAba) and all(p for _, p in linhasDaAba), linhasDaAba)
+
+        # Cancelar: a aba volta antes do servidor, e a resposta atrasada é ignorada.
+        aba.carregarFolhas()
+        visivelDurante = aba.botaoCancelar.isVisibleTo(aba) if hasattr(aba, "botaoCancelar") else False
+        esperar(lambda: False, 0.2)
+        aba.tabela.setRowCount(0)
+        aba.folhas = []
+        t0 = time.perf_counter()
+        cancelar = getattr(aba, "cancelarPedido", None)
+        if callable(cancelar):
+            cancelar()
+        livreEm = time.perf_counter() - t0
+        livre = not ocupada(aba) and callable(cancelar)
+        esperar(lambda: False, ATRASO + 0.5)
+        check("fundo_aba_cancelar_devolve_na_hora_e_ignora_a_resposta",
+              livre and visivelDurante and livreEm < LIMITE_CHAMADA and aba.tabela.rowCount() == 0
+              and not aba.botaoCancelar.isVisibleTo(aba) and "cancelado" in aba.situacaoPedido.text(),
+              {"botao_cancelar_visivel_durante": visivelDurante, "livre_em_s": round(livreEm, 3),
+               "linhas_depois_da_resposta": aba.tabela.rowCount()})
+        estado.atrasos = {}
+
+        # 10.2 O login: em segundo plano, e o cancelar desiste --------------------------
+        lembrados = []
+        lembrarOriginal = sessaoSap.lembrar
+        sessaoSap.lembrar = lambda servidor, usuario: lembrados.append((servidor, usuario, naPrincipal()))
+        try:
+            estado.atrasos = {"/api/login": ATRASO}
+            janela = loginMod.LoginSapDialog(None, url, "usuario.teste")
+            janela.senhaLe.setText("senha-ficticia")
+            del pedidosSap[:]
+            medida = batimento.medir(janela.entrar, lambda: janela.sessao is not None, ATRASO + 5)
+            check("fundo_login_sem_congelar",
+                  medida["chegou"] and medida["chamada_s"] < LIMITE_CHAMADA and medida["maior_vao_s"] < LIMITE_VAO
+                  and janela.result() == QtWidgets.QDialog.DialogCode.Accepted,
+                  medida)
+            ok, alvo = foraDaPrincipal(pedidosSap, "/login")
+            check("fundo_login_rede_fora_da_principal_e_lembrar_na_principal",
+                  ok and lembrados and all(p for *_, p in lembrados), {"pedidos": alvo, "lembrar": lembrados})
+
+            outra = loginMod.LoginSapDialog(None, url, "usuario.teste")
+            outra.senhaLe.setText("senha-ficticia")
+            t0 = time.perf_counter()
+            outra.entrar()
+            ocupadaDurante = not outra.senhaLe.isEnabled()
+            outra.reject()
+            livreEm = time.perf_counter() - t0
+            esperar(lambda: False, ATRASO + 0.5)
+            check("fundo_login_cancelar_desiste",
+                  ocupadaDurante and livreEm < LIMITE_CHAMADA and outra.sessao is None
+                  and outra.result() == QtWidgets.QDialog.DialogCode.Rejected,
+                  {"campos_travados_durante": ocupadaDurante, "livre_em_s": round(livreEm, 3),
+                   "sessao": None if outra.sessao is None else "aberta"})
+        finally:
+            sessaoSap.lembrar = lembrarOriginal
+            estado.atrasos = {}
+
+        # 10.3 A exportação em lote no QGIS --------------------------------------------
+        folhas = {f["uuid_versao"]: f for f in estado.folhas}
+        folhas["uuid-D"] = dict(folhas["uuid-A"], uuid_versao="uuid-D", mi="2833-4", inom="SG-22-V-C-II-4",
+                                nome="Foz Norte")
+        estado.jsons["uuid-D"] = jsonDaFolha("2833-4", "SG-22-V-C-II-4", "Foz Norte")
+
+        class DialogoSap(QtWidgets.QDialog):
+            """O diálogo "Exportar produtos" na aba do SAP, com as folhas marcadas."""
+
+            def __init__(self, marcadas):
+                super().__init__()
+                self.productType = QtWidgets.QComboBox()
+                self.productType.addItem("Carta Topográfica 2.0")
+                self.jsonConfigs = Namespace(filePath=lambda: "", splitFilePaths=lambda texto: [])
+                self.exportFolder = Namespace(filePath=lambda: str(saidaExport))
+                self.username, self.password = QtWidgets.QLineEdit(), QtWidgets.QLineEdit()
+                self.checkBoxExportGeotiff = QtWidgets.QCheckBox()
+                self.checkBoxExportGeotiffWithoutGrid = QtWidgets.QCheckBox()
+                self.checkBoxDisableAdditionalMasks = QtWidgets.QCheckBox()
+                self._marcadas = [folhas[u] for u in marcadas]
+
+            def modoAtual(self):
+                return "sap"
+
+            def folhasMarcadas(self):
+                return [dict(f) for f in self._marcadas]
+
+        relatoriosMostrados = []
+
+        class ControladorNoQgis(Controlador):
+            def mostrarRelatorioSap(self, is_headless):
+                conducao = getattr(self, "_conducao", None)
+                janelaAberta = bool(conducao is not None and conducao.janela.isVisible())
+                relatoriosMostrados.append((is_headless, janelaAberta, self.textoDoRelatorioSap()))
+
+        informacoes = []
+        informacaoOriginal = QtWidgets.QMessageBox.information
+        QtWidgets.QMessageBox.information = staticmethod(lambda parent, titulo, texto, *a, **k: informacoes.append(texto))
+
+        def conducaoDe(controlador):
+            return getattr(controlador, "_conducao", None)
+
+        def terminou(controlador):
+            conducao = conducaoDe(controlador)
+            return conducao is not None and conducao.terminado
+
+        progresso = []
+
+        def anotarProgresso(controlador):
+            conducao = conducaoDe(controlador)
+            if conducao is not None and not conducao.terminado:
+                janela = conducao.janela
+                rotulo = janela.labelText()
+                if not progresso or progresso[-1][0] != rotulo:
+                    progresso.append((rotulo, janela.value(), janela.maximum(), janela.isVisible()))
+
+        try:
+            sessaoSap.definir(SessaoSap.entrar(url, "usuario.teste", "senha-ficticia"))
+            controlador = ControladorNoQgis(DialogoSap(["uuid-A", "uuid-D", "uuid-B", "uuid-C"]), None, ConfigDefaults())
+            controlador.compositions = Composicoes()
+            estado.atrasos = {"/api/metadados/json_edicao/produto/": ATRASO / 3}
+            exportadas.clear()
+            del pedidosSap[:], linhasDaFonte[:], linhasDaCarta[:], relatoriosMostrados[:]
+            retorno = {}
+
+            def rodar():
+                try:
+                    retorno["valor"] = controlador.run()
+                except Exception as erro:  # o código anterior: o KeyError da folha D derruba o lote
+                    retorno["erro"] = "{0}: {1}".format(type(erro).__name__, erro)
+
+            # No código anterior o run é síncrono (sem `_conducao`): a espera acaba logo.
+            medida = batimento.medir(
+                rodar,
+                lambda: "erro" in retorno or conducaoDe(controlador) is None
+                or (terminou(controlador) and bool(relatoriosMostrados)),
+                20, aoGirar=lambda: anotarProgresso(controlador))
+            segunda = None
+            check("fundo_export_run_volta_na_hora_sem_congelar",
+                  "erro" not in retorno and retorno.get("valor") is None and medida["chamada_s"] < LIMITE_CHAMADA
+                  and medida["maior_vao_s"] < LIMITE_VAO and medida["chegou"],
+                  dict(medida, retorno=retorno))
+            relatorio = controlador.relatorioSap or []
+            porFolha = {item["uuid"]: item for item in relatorio}
+            a, d, b, c = (porFolha.get(u, {}) for u in ("uuid-A", "uuid-D", "uuid-B", "uuid-C"))
+            check("fundo_export_erro_por_folha_sem_derrubar_o_lote",
+                  [i["uuid"] for i in relatorio] == ["uuid-A", "uuid-D", "uuid-B", "uuid-C"]
+                  and a.get("ok") is True and d.get("ok") is False
+                  and any("Erro inesperado" in m and "KeyError" in m for m in d.get("mensagens", []))
+                  and b.get("ok") is False and any(FALTA in m for m in b.get("mensagens", []))
+                  and c.get("ok") is False and any("edicao_grid_numerico_p" in m for m in c.get("mensagens", []))
+                  and exportadas == ["SG-22-V-C-II-1.pdf"],
+                  {"relatorio": relatorio, "exportadas": exportadas, "retorno": retorno})
+            check("fundo_export_relatorio_depois_da_janela_de_progresso",
+                  len(relatoriosMostrados) == 1 and relatoriosMostrados[0][:2] == (False, False)
+                  and relatoriosMostrados[0][2][0].startswith("Exportação pelo SAP 3.0: 1 de 4"),
+                  [r[:2] for r in relatoriosMostrados])
+            porFolhaNoProgresso = [r for r in progresso if r[0].startswith("Folha")]
+            rotulos = [r[0] for r in porFolhaNoProgresso]
+            check("fundo_export_progresso_por_folha",
+                  any(r.startswith("Folha 1 de 4") for r in rotulos) and any(r.startswith("Folha 4 de 4") for r in rotulos)
+                  and any("Lendo o JSON" in r for r in rotulos) and any("Montando" in r for r in rotulos)
+                  and all(r[2] == 4 for r in porFolhaNoProgresso) and all(r[3] for r in porFolhaNoProgresso),
+                  rotulos)
+            ok, alvo = foraDaPrincipal(pedidosSap, "/metadados/json_edicao/produto/")
+            ok2, alvo2 = foraDaPrincipal(pedidosSap, "/distribuicao/verifica")
+            check("fundo_export_rede_fora_da_principal",
+                  ok and ok2 and bool(linhasDaFonte) and not any(p for _, p in linhasDaFonte),
+                  {"json": alvo, "atividade": alvo2, "fonte": linhasDaFonte})
+            check("fundo_export_carta_na_principal",
+                  bool(linhasDaCarta) and all(p for _, p in linhasDaCarta), linhasDaCarta)
+
+            # Uma exportação por vez: o segundo clique com o lote correndo não abre outro.
+            estado.atrasos = {"/api/metadados/json_edicao/produto/": ATRASO}
+            controladorDuplo = ControladorNoQgis(DialogoSap(["uuid-A"]), None, ConfigDefaults())
+            controladorDuplo.compositions = Composicoes()
+            del informacoes[:]
+            controladorDuplo.run()
+            primeira = conducaoDe(controladorDuplo)
+            t0 = time.perf_counter()
+            controladorDuplo.run()
+            segunda = conducaoDe(controladorDuplo)
+            duplo = time.perf_counter() - t0
+            esperar(lambda: terminou(controladorDuplo), ATRASO + 5)
+            check("fundo_export_uma_por_vez",
+                  primeira is not None and segunda is primeira and duplo < LIMITE_CHAMADA
+                  and any("em andamento" in i for i in informacoes),
+                  {"informacoes": informacoes, "segundo_clique_s": round(duplo, 3)})
+
+            # 10.4 Cancelar o lote no meio: a folha em curso e as que faltam ficam no
+            # relatório como canceladas, e a resposta atrasada é ignorada.
+            controladorCancela = ControladorNoQgis(DialogoSap(["uuid-A", "uuid-C", "uuid-B"]), None, ConfigDefaults())
+            controladorCancela.compositions = Composicoes()
+            exportadas.clear()
+            del relatoriosMostrados[:], progresso[:]
+            antes = len(estado.pedidos)
+            controladorCancela.run()
+            naSegunda = esperar(
+                lambda: (conducaoDe(controladorCancela) is not None
+                         and conducaoDe(controladorCancela).janela.labelText().startswith("Folha 2 de 3")
+                         and "Lendo o JSON" in conducaoDe(controladorCancela).janela.labelText()),
+                ATRASO * 3 + 5, aoGirar=lambda: anotarProgresso(controladorCancela))
+            t0 = time.perf_counter()
+            conducao = conducaoDe(controladorCancela)
+            if conducao is not None:
+                # O clique no botão "Cancelar" da janela de progresso (o slot
+                # QProgressDialog.cancel() não emite `canceled`; o botão emite).
+                conducao.janela.findChild(QtWidgets.QPushButton).click()
+            fechou = esperar(lambda: terminou(controladorCancela) and bool(relatoriosMostrados), ATRASO + 5)
+            fechouEm = time.perf_counter() - t0
+            esperar(lambda: False, ATRASO + 0.5)
+            relatorio = controladorCancela.relatorioSap or []
+            porFolha = {item["uuid"]: item for item in relatorio}
+            pedidosB = [p for p in estado.pedidos[antes:] if p["path"].endswith("/produto/uuid-B")]
+            check("fundo_export_cancelar_no_meio",
+                  naSegunda and fechou and fechouEm < ATRASO * 0.5
+                  and [i["uuid"] for i in relatorio] == ["uuid-A", "uuid-C", "uuid-B"]
+                  and porFolha["uuid-A"]["ok"] is True
+                  and porFolha["uuid-C"]["ok"] is False
+                  and any("cancelada" in m for m in porFolha["uuid-C"]["mensagens"])
+                  and porFolha["uuid-B"]["ok"] is False
+                  and any("cancelada" in m for m in porFolha["uuid-B"]["mensagens"])
+                  and not pedidosB and exportadas == ["SG-22-V-C-II-1.pdf"]
+                  and relatoriosMostrados and "Cancelada pelo usuário" in relatoriosMostrados[0][2][0],
+                  {"na_segunda_folha": naSegunda, "fechou_em_s": round(fechouEm, 3), "relatorio": relatorio,
+                   "pedidos_da_folha_b": len(pedidosB), "exportadas": exportadas,
+                   "resumo": relatoriosMostrados[0][2][0] if relatoriosMostrados else None})
+        finally:
+            QtWidgets.QMessageBox.information = informacaoOriginal
+            estado.atrasos = {}
+    except Exception:
+        log["erros"].append("segundo plano: " + traceback.format_exc())
+        print(traceback.format_exc())
+        for nome in ("fundo_aba_projetos_sem_congelar", "fundo_aba_folhas_sem_congelar",
+                     "fundo_login_sem_congelar", "fundo_export_run_volta_na_hora_sem_congelar",
+                     "fundo_export_cancelar_no_meio"):
+            if nome not in log["checks"]:
+                check(nome, False, "o bloco caiu antes desta conferência")
+    finally:
+        SessaoSap._enviar = enviarOriginal
+        for nome, original in originaisDaFonte.items():
+            setattr(fonteMod.FonteSap, nome, original)
 
 
 try:

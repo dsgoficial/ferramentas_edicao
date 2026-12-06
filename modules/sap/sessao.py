@@ -15,8 +15,14 @@ servidor e o usuário, para preencher a janela de login.
 Quando o SAP Operador está carregado no mesmo QGIS e já registrou no provedor a
 conexão do mesmo servidor, `SessaoSap.deConexao` usa a sessão dele: mesmo
 usuário, mesmo token, sem segundo login (ver `provedor.sessaoDoOperador`).
+
+No QGIS os pedidos saem das QgsTask da aba e da exportação (`tarefa.py`), em
+linhas do gerenciador de tarefas: cada linha usa a sua `requests.Session`
+(`requests` não garante uma sessão HTTP partilhada entre linhas). Nada aqui
+toca widget.
 """
 import os
+import threading
 from configparser import ConfigParser
 
 import requests
@@ -120,8 +126,16 @@ class SessaoSap:
         # credencial) ou 'operador' (a sessão do SAP Operador reaproveitada).
         self.origem = origem
         self.usuario = (credenciais or {}).get("usuario")
-        self._http = requests.Session()
-        self._http.trust_env = False
+        # Uma requests.Session por linha (a principal e as das QgsTask).
+        self._local = threading.local()
+
+    def _http(self):
+        http = getattr(self._local, "http", None)
+        if http is None:
+            http = requests.Session()
+            http.trust_env = False
+            self._local.http = http
+        return http
 
     # Construção --------------------------------------------------------------
 
@@ -206,7 +220,7 @@ class SessaoSap:
             if comToken and self.token():
                 cabecalhos["authorization"] = self.token()
             try:
-                resposta = getattr(self._http, metodo)(
+                resposta = getattr(self._http(), metodo)(
                     url, json=corpo, headers=cabecalhos, timeout=TIMEOUT
                 )
             except requests.RequestException as erro:

@@ -36,6 +36,12 @@ licença é opcional. Então:
 
 Os blocos `*_passa` (licença ausente, nula ou uma das duas) passam nos dois
 códigos: a correção não pode recusar o que era certo.
+
+`aceitas_quadro_com_o_nome_da_licenca` (pendência do lançamento decidida em
+2026-12-05): o quadro do "CC-BY-NC-SA 4.0" se chamava
+reproductionRights_CC-BY-SA_4_0.qpt, o nome da OUTRA licença. Passa a
+reproductionRights_CC-BY-NC-SA_4_0.qpt, e o arquivo de nome enganoso não existe
+mais. Reprova o código até 95970000, onde o licenseDict apontava o nome velho.
 """
 import argparse
 import json
@@ -138,6 +144,11 @@ def principal():
     check("aceitas_quadro_nc_e_o_naocomercial",
           "NãoComercial" in textos["CC-BY-NC-SA 4.0"] and "NãoComercial" not in textos["CC-BY-SA 4.0"]
           and "CompartilhaIgual" in textos["CC-BY-SA 4.0"], None)
+    quadroNc = Path(quadros.get("CC-BY-NC-SA 4.0") or "")
+    enganoso = quadroNc.parent / "reproductionRights_CC-BY-SA_4_0.qpt"
+    check("aceitas_quadro_com_o_nome_da_licenca",
+          quadroNc.name == "reproductionRights_CC-BY-NC-SA_4_0.qpt" and quadroNc.is_file() and not enganoso.exists(),
+          {"quadro_nc": quadroNc.name, "nome_enganoso_existe": enganoso.exists()})
 
     # 2. O validador, nos dois modos ---------------------------------------------------------
     base = {
@@ -164,8 +175,10 @@ def principal():
               mensagem)
 
     # 3. O run do controlador, nos dois modos -------------------------------------------------
-    class Parada(Exception):
-        """A folha passou da validação: chegou ao getComplementaryData."""
+    class Parada(BaseException):
+        """A folha passou da validação: chegou ao getComplementaryData. BaseException
+        porque o modo SAP guarda no relatório o erro inesperado de uma folha
+        (Exception) e segue o lote; a parada da prova tem de atravessar."""
 
     class Controlador(controllerMod.MapBuildController):
         jsonSap = None

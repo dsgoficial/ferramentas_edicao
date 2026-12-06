@@ -5,10 +5,15 @@
 SAP Operador quando ele já está conectado ao mesmo servidor no QGIS
 (`provedor.sessaoDoOperador`), e só então abre a janela. A janela não guarda a
 senha: guarda o servidor e o usuário (QSettings) para a próxima vez.
+
+O login roda em segundo plano, numa QgsTask (`tarefa.py`): a janela diz
+"Entrando no SAP", segue viva, e "Cancelar" desiste na hora (a resposta que
+chegar depois é ignorada).
 """
 from qgis.PyQt import QtCore, QtWidgets
 
 from . import provedor, sessao as sessaoSap
+from . import tarefa as tarefaSap
 from .sessao import ErroSap, SessaoSap
 
 
@@ -17,6 +22,8 @@ class LoginSapDialog(QtWidgets.QDialog):
         super().__init__(parent)
         self.setWindowTitle("Ferramentas de Edição: entrar no SAP")
         self.sessao = None
+        # O login em voo (TarefaSap), ou None.
+        self._tarefa = None
         self.servidorLe = QtWidgets.QLineEdit(servidor)
         self.servidorLe.setPlaceholderText("http://servidor:porta")
         self.usuarioLe = QtWidgets.QLineEdit(usuario)
@@ -30,34 +37,64 @@ class LoginSapDialog(QtWidgets.QDialog):
             "As camadas da carta são lidas da base versionada pelo SAP, com o seu usuário."
         )
         aviso.setWordWrap(True)
+        self.situacao = QtWidgets.QLabel()
         botoes = QtWidgets.QDialogButtonBox(
             QtWidgets.QDialogButtonBox.StandardButton.Ok | QtWidgets.QDialogButtonBox.StandardButton.Cancel
         )
         botoes.accepted.connect(self.entrar)
         botoes.rejected.connect(self.reject)
+        self.botaoOk = botoes.button(QtWidgets.QDialogButtonBox.StandardButton.Ok)
         layout = QtWidgets.QVBoxLayout(self)
         layout.addLayout(formulario)
         layout.addWidget(aviso)
+        layout.addWidget(self.situacao)
         layout.addWidget(botoes)
         (self.senhaLe if usuario else self.usuarioLe).setFocus()
 
     def entrar(self):
+        if self._tarefa is not None:
+            return
         servidor = self.servidorLe.text().strip()
         usuario = self.usuarioLe.text().strip()
         senha = self.senhaLe.text()
         if not (servidor and usuario and senha):
             QtWidgets.QMessageBox.warning(self, "Aviso", "Preencha servidor, usuário e senha.")
             return
-        QtWidgets.QApplication.setOverrideCursor(QtCore.Qt.CursorShape.WaitCursor)
-        try:
-            self.sessao = SessaoSap.entrar(servidor, usuario, senha)
-        except ErroSap as erro:
-            QtWidgets.QApplication.restoreOverrideCursor()
-            QtWidgets.QMessageBox.critical(self, "Erro no login do SAP", str(erro))
+        self._ocupar(True)
+        self._tarefa = tarefaSap.lancar(
+            "Ferramentas de Edição: entrar no SAP",
+            lambda: SessaoSap.entrar(servidor, usuario, senha),
+            lambda tarefa: self._entrou(tarefa, usuario),
+        )
+
+    def _entrou(self, tarefa, usuario):
+        # Linha principal: o resultado do login que rodou na QgsTask.
+        if tarefa is not self._tarefa:
             return
-        QtWidgets.QApplication.restoreOverrideCursor()
+        self._tarefa = None
+        self._ocupar(False)
+        if tarefa.isCanceled():
+            return
+        if tarefa.erro is not None:
+            erro = tarefa.erro
+            mensagem = str(erro) if isinstance(erro, ErroSap) else "{0}: {1}".format(type(erro).__name__, erro)
+            QtWidgets.QMessageBox.critical(self, "Erro no login do SAP", mensagem)
+            return
+        self.sessao = tarefa.resultado
         sessaoSap.lembrar(self.sessao.servidor, usuario)
         self.accept()
+
+    def _ocupar(self, ocupada):
+        for campo in (self.servidorLe, self.usuarioLe, self.senhaLe, self.botaoOk):
+            campo.setEnabled(not ocupada)
+        self.situacao.setText("Entrando no SAP..." if ocupada else "")
+
+    def reject(self):
+        """Cancelar (ou fechar) desiste do login em voo na hora."""
+        if self._tarefa is not None:
+            tarefa, self._tarefa = self._tarefa, None
+            tarefa.descartar()
+        super().reject()
 
 
 def garantirSessao(parent=None):

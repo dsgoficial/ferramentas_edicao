@@ -1016,7 +1016,7 @@ def validate_fonte(input_dict: dict) -> str:
 
 # As licenças que a carta sabe imprimir: cada uma tem o seu quadro de direitos de
 # reprodução em factories/compositionSingleton.py (licenseDict), o "CC-BY-SA 4.0" no
-# reproductionRights.qpt e o "CC-BY-NC-SA 4.0" no reproductionRights_CC-BY-SA_4_0.qpt
+# reproductionRights.qpt e o "CC-BY-NC-SA 4.0" no reproductionRights_CC-BY-NC-SA_4_0.qpt
 # (o texto e o selo NãoComercial). Qualquer outro valor cai no quadro padrão em
 # silêncio e sai com a licença errada na folha. O controle_acervo (SAP 3.0) aceita os
 # mesmos dois valores (metadado_schema.js e metadado_ctrl.js, LICENCAS_VALIDAS).

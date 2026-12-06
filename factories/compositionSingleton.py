@@ -69,7 +69,7 @@ class CompositionSingleton:
         self.licenseDict = {
             "CC-BY-SA 4.0": self.config.reproductionRights,
             "CC-BY-NC-SA 4.0": Path(self.config.reproductionRights).parent
-            / "reproductionRights_CC-BY-SA_4_0.qpt",
+            / "reproductionRights_CC-BY-NC-SA_4_0.qpt",
             "Carta Militar": Path(self.config.reproductionRights).parent
             / "reproductionRights_Carta_Militar.qpt",
         }

@@ -19,6 +19,7 @@ import json
 import os
 from argparse import Namespace
 from collections import namedtuple
+from types import SimpleNamespace
 from pathlib import Path
 from typing import Any, NamedTuple, Tuple, Union
 
@@ -57,6 +58,12 @@ from ..modules.sap import produtos as produtosSap
 from ..modules.sap import sessao as sessaoSap
 from ..modules.sap.fonte import FonteSap, atividadeEmExecucao, escolherRepositorio
 from ..modules.sap.sessao import ErroSap, SessaoSap
+from ..modules.sap.tarefa import (
+    ConducaoEmSegundoPlano,
+    ExportacaoCancelada,
+    Pedido,
+    executarNaLinha,
+)
 from .mapBuilderControllerUtils import MapBuildControllerUtils
 
 # Os dois modos da exportação (2.5.0, decisão do chefe da DGEO de 2026-12-05):
@@ -89,6 +96,13 @@ class MapBuildController(MapBuildControllerUtils):
         # uma linha por folha marcada (o relatório do fim). None no modo banco.
         self.relatorioSap = None
         self._itemAtual = None
+        # Modo SAP no QGIS: o lote roda em segundo plano (modules/sap/tarefa.py).
+        # `progresso` é (feitas, total, rótulo da folha), lido pela janela de
+        # progresso; `canceladaSap` diz se a pessoa cancelou o último lote.
+        self.emSegundoPlano = True
+        self._conducao = None
+        self.progresso = (0, 0, "")
+        self.canceladaSap = False
 
     def setColorPalette(self):
         schemeName = "Project colors"
@@ -311,6 +325,8 @@ class MapBuildController(MapBuildControllerUtils):
         CompositionSingleton.reset()
         ConnectionSingleton.reset()
         ExporterSingleton.reset()
+        if self._conducao is not None:
+            self._conducao.cancelar()
         sessaoSap.encerrar()
         self.builders = dict()
 
@@ -381,7 +397,6 @@ class MapBuildController(MapBuildControllerUtils):
         return self.exporter
 
     def run(self):
-        # TODO: run in a different thread
         # TODO: better layers / composition cleanup
         """Runs the specified MapBuilder according to dlg / json preferences.
 
@@ -390,8 +405,53 @@ class MapBuildController(MapBuildControllerUtils):
         "Produtos do SAP 3.0" tab (or --sap --uuid/--lote in the standalone), with the
         JSON and the data from the SAP 3.0. In the SAP mode a sheet that fails does not
         stop the others: each sheet ends in `self.relatorioSap`, which is returned and
-        shown at the end."""
+        shown at the end.
+
+        No QGIS, o modo SAP roda em segundo plano (decisão do chefe da DGEO de
+        2026-12-05): cada pedido ao SAP numa QgsTask, a carta de cada folha na linha
+        principal entre um pedido e outro, com progresso e cancelamento, e o run
+        volta na hora (None); o relatório aparece no fim. Sem interface (standalone,
+        CLI, provas) e no modo banco, os mesmos passos rodam na linha de quem chama, e
+        o run devolve o relatório como antes."""
+        if self._conducao is not None and self._conducao.ativa():
+            QMessageBox.information(
+                self.dlg, "Informação", "Já há uma exportação pelo SAP 3.0 em andamento."
+            )
+            return None
         dlgCfg = self.setupDlgCfg(self.dlg)
+        passos = self._passosDaExportacao(dlgCfg)
+        if (
+            dlgCfg.modo == MODO_SAP
+            and dlgCfg.instance != "headless"
+            and self.emSegundoPlano
+        ):
+            self._conducao = ConducaoEmSegundoPlano(
+                passos,
+                "Exportação pelo SAP 3.0",
+                lambda: self.progresso,
+                self._loteTerminou,
+                self.dlg,
+            )
+            self._conducao.iniciar()
+            return None
+        return executarNaLinha(passos)
+
+    def _loteTerminou(self, relatorio, erro):
+        """Fim do lote em segundo plano (linha principal): o relatório, ou o erro que
+        derrubou o lote antes dele."""
+        if erro is not None:
+            logger.error("[export] o lote do SAP caiu: %s: %s", type(erro).__name__, erro)
+            QMessageBox.warning(
+                self.dlg, "Erro", f"A exportação pelo SAP parou: {type(erro).__name__}: {erro}"
+            )
+            return
+        if relatorio:
+            # Sem folha no relatório (nenhuma marcada, login cancelado), o motivo
+            # já foi dito numa janela própria.
+            self.mostrarRelatorioSap(False)
+
+    def _passosDaExportacao(self, dlgCfg):
+        """Os passos da exportação (gerador de `Pedido`); o `return` é o do run."""
         modoSap = dlgCfg.modo == MODO_SAP
         origem = jsonStructure.ORIGEM_SAP if modoSap else jsonStructure.ORIGEM_ARQUIVO
         if not modoSap:
@@ -401,6 +461,7 @@ class MapBuildController(MapBuildControllerUtils):
         builder = None
         is_headless = dlgCfg.instance == "headless"
         self.relatorioSap = [] if modoSap else None
+        self.canceladaSap = False
         self._itemAtual = None
         if self.debugMode:
             logger.warning(
@@ -438,272 +499,49 @@ class MapBuildController(MapBuildControllerUtils):
             and "Carta Ortoimagem SARP" in dlgCfg.productType
         ):
             self.qptDlg()
-        exportResult, exportMessage = False, ""
-        successCount = 0
         # Modo SAP: uma FonteSap por repositório lido nesta execução (o clone da
         # atividade ou a base): o lote de folhas da mesma base pergunta ao SAP uma
         # vez pela atividade e pelas classes.
-        fontes = {}
-        for jsonPath, folhaSap, carregar in entradas:
-            self._itemAtual = None
-            if modoSap:
-                self._itemAtual = {
-                    "folha": str(jsonPath),
-                    "uuid": (folhaSap or {}).get("uuid_versao"),
-                    "ok": False,
-                    "mensagens": [],
-                    "origem": None,
-                }
-                self.relatorioSap.append(self._itemAtual)
-            self.setColorPalette()
-            if modoSap:
-                # O JSON vem do SAP, em memória; folha sem metadado ou com erro fica
-                # no relatório e as outras seguem.
-                try:
-                    jsonData = carregar()
-                except (produtosSap.ErroProduto, ErroSap) as e:
-                    self._reportError(
-                        is_headless, f"O JSON de edição não saiu do SAP: {e}"
-                    )
-                    continue
-            else:
-                jsonData = carregar()
-            if "tipo_produto" not in jsonData:
-                self._reportError(
-                    is_headless,
-                    f"A chave tipo_produto não foi encontrada no json de entrada {jsonPath}, ignorando produto."
-                    "Adicione a chave e tente novamente.",
-                    "A chave tipo_produto não foi encontrada no json de entrada, ignorando produto.",
-                )
-                exportResult = False
-                continue
-            if modoSap:
-                # No modo SAP não há combo: o produto é o do JSON de cada folha.
-                tipos = self.getProductType(
-                    f"{jsonData.get('tipo_produto')} {jsonData.get('versao_produto')}"
-                )
-                if tipos is None:
-                    self._reportError(
-                        is_headless,
-                        f"O produto {jsonData.get('tipo_produto')} {jsonData.get('versao_produto')} "
-                        "do JSON de edição não é exportado por este plugin.",
-                    )
-                    exportResult = False
-                    continue
-                productType, productName, productVersion, versionFolder = tipos
-                # O bloco `banco` não vale no JSON do SAP: recusa com o motivo,
-                # antes da lista de chaves faltantes, que só diria "falta fonte".
-                fonteError = jsonStructure.validate_fonte(jsonData)
-                if fonteError != "":
-                    self._reportError(is_headless, f"{fonteError} ({jsonPath})")
-                    exportResult = False
-                    continue
-            else:
-                # O bloco `fonte` só vem do SAP 3.0, sem arquivo: em arquivo, recusa
-                # e manda para a aba "Produtos do SAP 3.0".
-                arquivoError = jsonStructure.validate_arquivo(jsonData)
-                if arquivoError != "":
-                    self._reportError(is_headless, f"{arquivoError} ({jsonPath})")
-                    exportResult = False
-                    continue
-            # Nos dois modos: licença presente fora das aceitas sairia com o quadro
-            # de direitos padrão, ou seja, a licença errada impressa na folha.
-            licencaError = jsonStructure.validate_licenca(jsonData)
-            if licencaError != "":
-                self._reportError(is_headless, f"{licencaError} ({jsonPath})")
-                exportResult = False
-                continue
-            if not self.debugMode and not jsonStructure.validate_dict(
-                jsonData, product_type=jsonData["tipo_produto"], origem=origem
-            ):
-                missingKeySet = jsonStructure.find_missing_required_keys_on_dict(
-                    jsonData, product_type=jsonData["tipo_produto"], origem=origem
-                )
-                missingKeyText = ",".join(list(missingKeySet))
-                self._reportError(
-                    is_headless,
-                    f"Há erros de validação no json de entrada. Faltam as seguintes chaves obrigatórias: {missingKeyText}. "
-                    "Corrija o json e tente novamente.",
-                    f"Há erros de validação no json de entrada. Faltam as seguintes chaves obrigatórias: {missingKeyText}.",
-                )
-                exportResult = False
-                continue
-            filePathError = jsonStructure.validate_file_paths(jsonData)
-            if filePathError != "":
-                self._reportError(
-                    is_headless,
-                    f"Erro: {filePathError}" "",
-                    "Erro no arquivo do diagrama de elevação." if not modoSap else f"Erro: {filePathError}",
-                )
-                exportResult = False
-                continue
-            internationalError = jsonStructure.validate_international_territory(jsonData)
-            if internationalError != "":
-                self._reportError(is_headless, f"Erro: {internationalError}")
-                exportResult = False
-                continue
-            if (
-                productName != "Carta Especial"
-                and productName != jsonData["tipo_produto"]
-            ):
-                self._reportError(
-                    is_headless,
-                    f"O tipo de produto escolhido na interface não corresponde à chave tipo_produto informada no arquivo json {jsonPath}, ignorando produto. "
-                    "Escolha corretamente o produto ou altere o json de entrada e tente novamente.",
-                    "O tipo de produto escolhido na interface não corresponde à chave tipo_produto informada no arquivo json, ignorando produto.",
-                )
-                exportResult = False
-                continue
-            if (
-                "versao_produto" in jsonData
-                and productVersion != jsonData["versao_produto"]
-            ):
-                self._reportError(
-                    is_headless,
-                    f"O tipo de produto escolhido na interface não corresponde à chave versao_produto informada no arquivo json {jsonPath}, ignorando produto. "
-                    "Escolha corretamente o produto ou altere o json de entrada e tente novamente.",
-                    "O tipo de produto escolhido na interface não corresponde à chave tipo_produto informada no arquivo json, ignorando produto.",
-                )
-                exportResult = False
-                continue
-            jsonData.update(
-                {
-                    "productType": productType,
-                    "productName": productName,
-                    "productVersion": productVersion,
-                    "versionFolder": versionFolder,
-                }
-            )
-            mapExtentsLyr, mapExtentsFeat = self.getComplementaryData(jsonData)
-            connection = None
-            if productType != "omMap" and modoSap:
-                # A carta lê só pelo SAP (provedor dsgversioning): o clone da
-                # atividade em execução da pessoa, se for desta fonte e a UT cobrir
-                # a folha, ou a base só leitura (modules/sap/fonte.py).
-                try:
-                    connection = self.getFonte(
-                        jsonData, dlgCfg, fontes, QgsFeature(mapExtentsFeat).geometry()
-                    )
-                except Exception as e:
-                    self._reportError(
-                        is_headless,
-                        f"Sem acesso à base versionada do SAP, ignorando produto ({jsonPath}): {e}",
-                    )
-                    exportResult = False
-                    continue
-                if connection is None:
-                    self._reportError(
-                        is_headless,
-                        "Login no SAP cancelado: a carta não tem de onde ler as camadas.",
-                    )
-                    exportResult = False
-                    continue
-                if self._itemAtual is not None:
-                    self._itemAtual["origem"] = connection.descricaoDaOrigem()
-                modelError = connection.conferirModelo(jsonData["tipo_produto"])
-                if modelError != "":
-                    self._reportError(
-                        is_headless, f"{modelError} Ignorando produto ({jsonPath})."
-                    )
-                    exportResult = False
-                    continue
-            elif productType != "omMap":
-                # origem: branch qgis4, controllers/mapBuilderController.py (teste de
-                # credencial e conferência da versão do banco pelo DbFactory do DsgTools)
-                try:
-                    abstractDb = self.getAbstractDb(jsonData, dlgCfg)
-                except Exception:
-                    self._reportError(
-                        is_headless,
-                        f"Conexão inválida com o banco de dados, ignorando produto. "
-                        "Verifique as configurações de conexão no json e as informações de usuário e senha e tente novamente.",
-                        "Conexão inválida com o banco de dados. Verifique as configurações de conexão no json e as informações de usuário e senha.",
-                    )
-                    exportResult = False
-                    continue
-                if not self.validateProductTypeAgainstDatabaseMetadata(
-                    abstractDb, jsonData
-                ):
-                    self._reportError(
-                        is_headless,
-                        f"O tipo de produto em exportação não corresponde ao produto com a modelagem de banco de dados adequada, ignorando produto. "
-                        "Escolha corretamente o produto ou altere o json de entrada e tente novamente.",
-                        "O tipo de produto em exportação não corresponde ao produto com a modelagem de banco de dados adequada.",
-                    )
-                    exportResult = False
-                    continue
-                del abstractDb
-            imageError = jsonStructure.validate_rasters_against_extents(
-                frameLyr=mapExtentsLyr, input_dict=jsonData
-            )
-            if imageError != "":
-                self._reportError(is_headless, f"Erro: {imageError}" "")
-                exportResult = False
-                continue
-
-            builder = self.getProductBuilder(productType, versionFolder)
-            # builder.removeLayers(False)
-            composition = self.compositions.getComposition(jsonData).clone()
-            if not modoSap:
-                # origem: branch qgis4, controllers/mapBuilderController.py (a URI do
-                # PostGIS do bloco banco, com a credencial digitada só em memória)
-                connection = (
-                    self.conn.getConnection(
-                        jsonData.get("banco"), dlgCfg.username, dlgCfg.password
-                    )
-                    if productType != "omMap"
-                    else None
-                )
-            # Na 1:2.000 só o km cheio múltiplo de 2 km leva número, e a folha pode não ter nenhum
-            if (
-                productType != "omMap"
-                and jsonData["scale"] != 2
-                and not self.validate_numeric_grid(connection, mapExtentsFeat)
-            ):
-                self._reportError(
-                    is_headless,
-                    "A camada edicao_grid_numerico_p não tem feição na folha. Gere o grid numérico e tente novamente."
-                    if modoSap
-                    else "A camada edicao_grid_numerico_p está vazia. Gere o grid numérico e tente novamente.",
-                )
-                exportResult = False
-                continue
-            # Build components
-            builder.setParams(
-                jsonData,
-                self.defaults,
-                connection,
-                composition,
-                mapExtentsFeat,
-                mapExtentsLyr,
-            )
-            builder.disableAdditionalMasks = dlgCfg.disableAdditionalMasks
+        ctx = SimpleNamespace(
+            dlgCfg=dlgCfg,
+            is_headless=is_headless,
+            modoSap=modoSap,
+            origem=origem,
+            fontes={},
+            tipos=None if modoSap else (productType, productName, productVersion, versionFolder),
+            exportResult=False,
+            exportMessage="",
+            successCount=0,
+            builder=None,
+        )
+        total = len(entradas)
+        for indice, (jsonPath, folhaSap, carregar) in enumerate(entradas):
+            self.progresso = (indice, total, str(jsonPath) if modoSap else Path(str(jsonPath)).name)
             try:
-                builder.run(self.debugMode)
-                exporter = self.getExporter(dlgCfg, jsonData, self.debugMode)
-                exportResult, exportMessage = exporter.export(composition)
-                if exportResult:
-                    successCount += 1
-                    if self._itemAtual is not None:
-                        self._itemAtual["ok"] = True
-                elif self._itemAtual is not None:
-                    self._itemAtual["mensagens"].append(
-                        exportMessage or "A exportação não gerou a carta."
-                    )
+                yield from self._exportarFolha(ctx, jsonPath, folhaSap, carregar)
+            except ExportacaoCancelada:
+                self._cancelarRestantes(entradas[indice + 1:])
+                break
             except Exception as e:
-                exportResult = False
-                exportMessage = f"{type(e).__name__}: {e}"
-                logger.exception("[export] falha ao construir ou exportar carta")
-                if self._itemAtual is not None:
-                    self._itemAtual["mensagens"].append(exportMessage)
-            finally:
-                builder.removeLayers(self.debugMode)
+                # Modo SAP: o erro inesperado de uma folha fica na linha dela e as
+                # outras seguem; no modo banco sobe, como na qgis4.
+                if not modoSap:
+                    raise
+                logger.exception("[export] falha inesperada na folha %s", jsonPath)
+                self._reportError(is_headless, f"Erro inesperado na folha: {type(e).__name__}: {e}")
+        self.progresso = (total, total, "")
+        builder = ctx.builder
+        exportMessage = ctx.exportMessage
+        successCount = ctx.successCount
         self._itemAtual = None
 
         if modoSap:
             if builder:
                 builder.cleanProject(self.debugMode)
-            self.mostrarRelatorioSap(is_headless)
+            if self._conducao is None or self._conducao.terminado:
+                # Na linha de quem chama; em segundo plano, o relatório sai no fim do
+                # lote (_loteTerminou), depois de fechar a janela de progresso.
+                self.mostrarRelatorioSap(is_headless)
             return self.relatorioSap
 
         messageType = "Informação"
@@ -726,6 +564,318 @@ class MapBuildController(MapBuildControllerUtils):
             (logger.info if allOk else logger.warning)(msg)
             return
         QMessageBox.warning(self.dlg, messageType, msg)
+
+    def _exportarFolha(self, ctx, jsonPath, folhaSap, carregar):
+        """Os passos de UMA folha (gerador de `Pedido`, ver modules/sap/tarefa.py).
+        Cada pedido ao SAP (o JSON, a atividade em execução, o modelo da base, o grid
+        numérico na folha) sai como `Pedido` e volta com a resposta (ou o erro);
+        `return` é o `continue` do laço do run. O modo banco não pede nada."""
+        dlgCfg, is_headless, modoSap, origem, fontes = (
+            ctx.dlgCfg, ctx.is_headless, ctx.modoSap, ctx.origem, ctx.fontes
+        )
+        if not modoSap:
+            productType, productName, productVersion, versionFolder = ctx.tipos
+        self._itemAtual = None
+        if modoSap:
+            self._itemAtual = {
+                "folha": str(jsonPath),
+                "uuid": (folhaSap or {}).get("uuid_versao"),
+                "ok": False,
+                "mensagens": [],
+                "origem": None,
+            }
+            self.relatorioSap.append(self._itemAtual)
+        self.setColorPalette()
+        if modoSap:
+            # O JSON vem do SAP, em memória; folha sem metadado ou com erro fica
+            # no relatório e as outras seguem.
+            try:
+                jsonData = yield Pedido("Lendo o JSON de edição da folha no SAP", carregar)
+            except (produtosSap.ErroProduto, ErroSap) as e:
+                self._reportError(
+                    is_headless, f"O JSON de edição não saiu do SAP: {e}"
+                )
+                return
+            except Exception as e:
+                self._reportError(
+                    is_headless,
+                    f"O JSON de edição não saiu do SAP: {type(e).__name__}: {e}",
+                )
+                return
+        else:
+            jsonData = carregar()
+        if "tipo_produto" not in jsonData:
+            self._reportError(
+                is_headless,
+                f"A chave tipo_produto não foi encontrada no json de entrada {jsonPath}, ignorando produto."
+                "Adicione a chave e tente novamente.",
+                "A chave tipo_produto não foi encontrada no json de entrada, ignorando produto.",
+            )
+            ctx.exportResult = False
+            return
+        if modoSap:
+            # No modo SAP não há combo: o produto é o do JSON de cada folha.
+            tipos = self.getProductType(
+                f"{jsonData.get('tipo_produto')} {jsonData.get('versao_produto')}"
+            )
+            if tipos is None:
+                self._reportError(
+                    is_headless,
+                    f"O produto {jsonData.get('tipo_produto')} {jsonData.get('versao_produto')} "
+                    "do JSON de edição não é exportado por este plugin.",
+                )
+                ctx.exportResult = False
+                return
+            productType, productName, productVersion, versionFolder = tipos
+            # O bloco `banco` não vale no JSON do SAP: recusa com o motivo,
+            # antes da lista de chaves faltantes, que só diria "falta fonte".
+            fonteError = jsonStructure.validate_fonte(jsonData)
+            if fonteError != "":
+                self._reportError(is_headless, f"{fonteError} ({jsonPath})")
+                ctx.exportResult = False
+                return
+        else:
+            # O bloco `fonte` só vem do SAP 3.0, sem arquivo: em arquivo, recusa
+            # e manda para a aba "Produtos do SAP 3.0".
+            arquivoError = jsonStructure.validate_arquivo(jsonData)
+            if arquivoError != "":
+                self._reportError(is_headless, f"{arquivoError} ({jsonPath})")
+                ctx.exportResult = False
+                return
+        # Nos dois modos: licença presente fora das aceitas sairia com o quadro
+        # de direitos padrão, ou seja, a licença errada impressa na folha.
+        licencaError = jsonStructure.validate_licenca(jsonData)
+        if licencaError != "":
+            self._reportError(is_headless, f"{licencaError} ({jsonPath})")
+            ctx.exportResult = False
+            return
+        if not self.debugMode and not jsonStructure.validate_dict(
+            jsonData, product_type=jsonData["tipo_produto"], origem=origem
+        ):
+            missingKeySet = jsonStructure.find_missing_required_keys_on_dict(
+                jsonData, product_type=jsonData["tipo_produto"], origem=origem
+            )
+            missingKeyText = ",".join(list(missingKeySet))
+            self._reportError(
+                is_headless,
+                f"Há erros de validação no json de entrada. Faltam as seguintes chaves obrigatórias: {missingKeyText}. "
+                "Corrija o json e tente novamente.",
+                f"Há erros de validação no json de entrada. Faltam as seguintes chaves obrigatórias: {missingKeyText}.",
+            )
+            ctx.exportResult = False
+            return
+        filePathError = jsonStructure.validate_file_paths(jsonData)
+        if filePathError != "":
+            self._reportError(
+                is_headless,
+                f"Erro: {filePathError}" "",
+                "Erro no arquivo do diagrama de elevação." if not modoSap else f"Erro: {filePathError}",
+            )
+            ctx.exportResult = False
+            return
+        internationalError = jsonStructure.validate_international_territory(jsonData)
+        if internationalError != "":
+            self._reportError(is_headless, f"Erro: {internationalError}")
+            ctx.exportResult = False
+            return
+        if (
+            productName != "Carta Especial"
+            and productName != jsonData["tipo_produto"]
+        ):
+            self._reportError(
+                is_headless,
+                f"O tipo de produto escolhido na interface não corresponde à chave tipo_produto informada no arquivo json {jsonPath}, ignorando produto. "
+                "Escolha corretamente o produto ou altere o json de entrada e tente novamente.",
+                "O tipo de produto escolhido na interface não corresponde à chave tipo_produto informada no arquivo json, ignorando produto.",
+            )
+            ctx.exportResult = False
+            return
+        if (
+            "versao_produto" in jsonData
+            and productVersion != jsonData["versao_produto"]
+        ):
+            self._reportError(
+                is_headless,
+                f"O tipo de produto escolhido na interface não corresponde à chave versao_produto informada no arquivo json {jsonPath}, ignorando produto. "
+                "Escolha corretamente o produto ou altere o json de entrada e tente novamente.",
+                "O tipo de produto escolhido na interface não corresponde à chave tipo_produto informada no arquivo json, ignorando produto.",
+            )
+            ctx.exportResult = False
+            return
+        jsonData.update(
+            {
+                "productType": productType,
+                "productName": productName,
+                "productVersion": productVersion,
+                "versionFolder": versionFolder,
+            }
+        )
+        mapExtentsLyr, mapExtentsFeat = self.getComplementaryData(jsonData)
+        connection = None
+        if productType != "omMap" and modoSap:
+            # A carta lê só pelo SAP (provedor dsgversioning): o clone da
+            # atividade em execução da pessoa, se for desta fonte e a UT cobrir
+            # a folha, ou a base só leitura (modules/sap/fonte.py).
+            try:
+                if dlgCfg.instance != "headless" and "__emExecucao__" not in fontes:
+                    sessao = self.getSessao(dlgCfg)
+                    if sessao is not None:
+                        fontes["__emExecucao__"] = yield Pedido(
+                            "Lendo a sua atividade em execução no SAP",
+                            (lambda sessao=sessao: atividadeEmExecucao(sessao)),
+                        )
+                connection = self.getFonte(
+                    jsonData, dlgCfg, fontes, QgsFeature(mapExtentsFeat).geometry()
+                )
+            except Exception as e:
+                self._reportError(
+                    is_headless,
+                    f"Sem acesso à base versionada do SAP, ignorando produto ({jsonPath}): {e}",
+                )
+                ctx.exportResult = False
+                return
+            if connection is None:
+                self._reportError(
+                    is_headless,
+                    "Login no SAP cancelado: a carta não tem de onde ler as camadas.",
+                )
+                ctx.exportResult = False
+                return
+            if self._itemAtual is not None:
+                self._itemAtual["origem"] = connection.descricaoDaOrigem()
+            modelError = yield Pedido(
+                "Conferindo o modelo da base no SAP",
+                (lambda fonte=connection, tipo=jsonData["tipo_produto"]: fonte.conferirModelo(tipo)),
+            )
+            if modelError != "":
+                self._reportError(
+                    is_headless, f"{modelError} Ignorando produto ({jsonPath})."
+                )
+                ctx.exportResult = False
+                return
+        elif productType != "omMap":
+            # origem: branch qgis4, controllers/mapBuilderController.py (teste de
+            # credencial e conferência da versão do banco pelo DbFactory do DsgTools)
+            try:
+                abstractDb = self.getAbstractDb(jsonData, dlgCfg)
+            except Exception:
+                self._reportError(
+                    is_headless,
+                    f"Conexão inválida com o banco de dados, ignorando produto. "
+                    "Verifique as configurações de conexão no json e as informações de usuário e senha e tente novamente.",
+                    "Conexão inválida com o banco de dados. Verifique as configurações de conexão no json e as informações de usuário e senha.",
+                )
+                ctx.exportResult = False
+                return
+            if not self.validateProductTypeAgainstDatabaseMetadata(
+                abstractDb, jsonData
+            ):
+                self._reportError(
+                    is_headless,
+                    f"O tipo de produto em exportação não corresponde ao produto com a modelagem de banco de dados adequada, ignorando produto. "
+                    "Escolha corretamente o produto ou altere o json de entrada e tente novamente.",
+                    "O tipo de produto em exportação não corresponde ao produto com a modelagem de banco de dados adequada.",
+                )
+                ctx.exportResult = False
+                return
+            del abstractDb
+        imageError = jsonStructure.validate_rasters_against_extents(
+            frameLyr=mapExtentsLyr, input_dict=jsonData
+        )
+        if imageError != "":
+            self._reportError(is_headless, f"Erro: {imageError}" "")
+            ctx.exportResult = False
+            return
+
+        if modoSap:
+            # A carta (camadas no projeto, layout, PDF) é montada na linha principal;
+            # o passo deixa o laço de eventos girar antes, para o progresso e o
+            # cancelamento (tarefa.py).
+            yield Pedido("Montando e exportando a carta", None)
+        builder = ctx.builder = self.getProductBuilder(productType, versionFolder)
+        # builder.removeLayers(False)
+        composition = self.compositions.getComposition(jsonData).clone()
+        if not modoSap:
+            # origem: branch qgis4, controllers/mapBuilderController.py (a URI do
+            # PostGIS do bloco banco, com a credencial digitada só em memória)
+            connection = (
+                self.conn.getConnection(
+                    jsonData.get("banco"), dlgCfg.username, dlgCfg.password
+                )
+                if productType != "omMap"
+                else None
+            )
+        # Na 1:2.000 só o km cheio múltiplo de 2 km leva número, e a folha pode não ter nenhum
+        temGrid = True
+        if productType != "omMap" and jsonData["scale"] != 2:
+            if modoSap:
+                temGrid = yield Pedido(
+                    "Conferindo o grid numérico na folha",
+                    (
+                        lambda fonte=connection, feicao=QgsFeature(mapExtentsFeat): self.validate_numeric_grid(
+                            fonte, feicao
+                        )
+                    ),
+                )
+            else:
+                temGrid = self.validate_numeric_grid(connection, mapExtentsFeat)
+        if not temGrid:
+            self._reportError(
+                is_headless,
+                "A camada edicao_grid_numerico_p não tem feição na folha. Gere o grid numérico e tente novamente."
+                if modoSap
+                else "A camada edicao_grid_numerico_p está vazia. Gere o grid numérico e tente novamente.",
+            )
+            ctx.exportResult = False
+            return
+        # Build components
+        builder.setParams(
+            jsonData,
+            self.defaults,
+            connection,
+            composition,
+            mapExtentsFeat,
+            mapExtentsLyr,
+        )
+        builder.disableAdditionalMasks = dlgCfg.disableAdditionalMasks
+        try:
+            builder.run(self.debugMode)
+            exporter = self.getExporter(dlgCfg, jsonData, self.debugMode)
+            ctx.exportResult, ctx.exportMessage = exporter.export(composition)
+            if ctx.exportResult:
+                ctx.successCount += 1
+                if self._itemAtual is not None:
+                    self._itemAtual["ok"] = True
+            elif self._itemAtual is not None:
+                self._itemAtual["mensagens"].append(
+                    ctx.exportMessage or "A exportação não gerou a carta."
+                )
+        except Exception as e:
+            ctx.exportResult = False
+            ctx.exportMessage = f"{type(e).__name__}: {e}"
+            logger.exception("[export] falha ao construir ou exportar carta")
+            if self._itemAtual is not None:
+                self._itemAtual["mensagens"].append(ctx.exportMessage)
+        finally:
+            builder.removeLayers(self.debugMode)
+
+    def _cancelarRestantes(self, restantes):
+        """A pessoa cancelou o lote: a folha em curso e as que faltam ficam no
+        relatório como canceladas."""
+        self.canceladaSap = True
+        if self._itemAtual is not None and not self._itemAtual["ok"]:
+            self._itemAtual["mensagens"].append("exportação cancelada antes de a folha terminar")
+        for jsonPath, folhaSap, _ in restantes:
+            self.relatorioSap.append(
+                {
+                    "folha": str(jsonPath),
+                    "uuid": (folhaSap or {}).get("uuid_versao"),
+                    "ok": False,
+                    "mensagens": ["exportação cancelada antes desta folha"],
+                    "origem": None,
+                }
+            )
+        self._itemAtual = None
 
     def _reportError(self, is_headless: bool, message: str, headlessMessage: str = None):
         """O erro de uma folha. No modo SAP vai para a linha dela no relatório do
@@ -787,6 +937,8 @@ class MapBuildController(MapBuildControllerUtils):
         relatorio = self.relatorioSap or []
         ok = sum(1 for item in relatorio if item["ok"])
         resumo = f"Exportação pelo SAP 3.0: {ok} de {len(relatorio)} folha(s) exportada(s)."
+        if self.canceladaSap:
+            resumo += " Cancelada pelo usuário."
         linhas = []
         for item in relatorio:
             estado = "exportada" if item["ok"] else "NÃO exportada"

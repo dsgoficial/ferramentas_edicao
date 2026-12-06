@@ -8,30 +8,21 @@ numa lista que mostra a fase, a subfase e a situação da produção de cada uma
 um aviso quando falta metadado para o JSON sair. O botão "Gerar cartas" do
 diálogo exporta as folhas marcadas (`MapBuildController.run`, modo SAP).
 
-A rede é síncrona, com o cursor de espera, como o resto do plugin (a exportação
-também roda na linha principal); os pedidos desta aba são curtos (listas).
+Os pedidos ao SAP (projetos e lotes, folhas do lote) rodam em segundo plano,
+numa QgsTask (`tarefa.py`, decisão do chefe da DGEO de 2026-12-05): a aba mostra
+"Lendo do SAP" com o botão "Cancelar" e segue viva, e só o `aoTerminar`, na linha
+principal, preenche combos e tabela. Um pedido novo descarta o anterior.
 """
 from qgis.PyQt import QtCore, QtWidgets
 
 from . import produtos, sessao as sessaoSap
+from . import tarefa as tarefaSap
 from .sessao import ErroSap
 
 COLUNAS = ("MI", "INOM", "Nome", "Escala", "Fase", "Subfase", "Situação", "Aviso")
 COL_MI = 0
 COL_AVISO = len(COLUNAS) - 1
 PAPEL_FOLHA = QtCore.Qt.ItemDataRole.UserRole
-
-
-class _Espera:
-    """Cursor de espera enquanto o SAP responde."""
-
-    def __enter__(self):
-        QtWidgets.QApplication.setOverrideCursor(QtCore.Qt.CursorShape.WaitCursor)
-        return self
-
-    def __exit__(self, *args):
-        QtWidgets.QApplication.restoreOverrideCursor()
-        return False
 
 
 class AbaProdutosSap(QtWidgets.QWidget):
@@ -42,6 +33,9 @@ class AbaProdutosSap(QtWidgets.QWidget):
         self.folhas = []
         self.projetos = []
         self.lotes = []
+        # O pedido ao SAP em voo (TarefaSap), ou None, e o que ele lê.
+        self._tarefa = None
+        self._tipoPedido = None
 
         # Sessão
         self.situacaoSessao = QtWidgets.QLabel()
@@ -52,14 +46,32 @@ class AbaProdutosSap(QtWidgets.QWidget):
         linhaSessao.addWidget(self.situacaoSessao, 1)
         linhaSessao.addWidget(self.botaoEntrar)
 
+        # Pedido em segundo plano
+        self.situacaoPedido = QtWidgets.QLabel()
+        self.ocupacao = QtWidgets.QProgressBar()
+        self.ocupacao.setRange(0, 0)
+        self.ocupacao.setTextVisible(False)
+        self.ocupacao.setMaximumHeight(12)
+        self.botaoCancelar = QtWidgets.QPushButton("Cancelar")
+        self.botaoCancelar.setToolTip("Desiste do pedido ao SAP; a resposta que chegar depois é ignorada.")
+        self.botaoCancelar.clicked.connect(self.cancelarPedido)
+        linhaPedido = QtWidgets.QHBoxLayout()
+        linhaPedido.addWidget(self.situacaoPedido, 1)
+        linhaPedido.addWidget(self.ocupacao)
+        linhaPedido.addWidget(self.botaoCancelar)
+        self.ocupacao.hide()
+        self.botaoCancelar.hide()
+
         # Projeto e lote
         self.comboProjeto = QtWidgets.QComboBox()
         self.comboProjeto.currentIndexChanged.connect(self._projetoMudou)
         self.comboLote = QtWidgets.QComboBox()
         self.comboLote.currentIndexChanged.connect(self._loteMudou)
         self.botaoAtualizar = QtWidgets.QPushButton("Atualizar")
-        self.botaoAtualizar.setToolTip("Lê de novo as folhas do lote no SAP.")
-        self.botaoAtualizar.clicked.connect(self.carregarFolhas)
+        self.botaoAtualizar.setToolTip(
+            "Lê de novo as folhas do lote no SAP (sem projetos na lista, lê os projetos e os lotes)."
+        )
+        self.botaoAtualizar.clicked.connect(self.atualizar)
         formulario = QtWidgets.QFormLayout()
         formulario.addRow("Projeto", self.comboProjeto)
         linhaLote = QtWidgets.QHBoxLayout()
@@ -98,6 +110,7 @@ class AbaProdutosSap(QtWidgets.QWidget):
         layout = QtWidgets.QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addLayout(linhaSessao)
+        layout.addLayout(linhaPedido)
         layout.addLayout(formulario)
         layout.addLayout(linhaBusca)
         layout.addWidget(self.tabela, 1)
@@ -124,6 +137,7 @@ class AbaProdutosSap(QtWidgets.QWidget):
         from .loginDialog import garantirSessao
 
         if sessaoSap.atual() is not None and self.botaoEntrar.text() == "Trocar usuário":
+            self.cancelarPedido()
             sessaoSap.encerrar()
         sessao = garantirSessao(self)
         self._mostrarSessao()
@@ -136,29 +150,95 @@ class AbaProdutosSap(QtWidgets.QWidget):
     def showEvent(self, evento):
         super().showEvent(evento)
         self._mostrarSessao()
-        if self.sessao() is not None and not self.projetos:
+        if self.sessao() is not None and not self.projetos and not self.ocupada():
             self.carregarProjetos()
 
     def _erro(self, titulo, erro):
         if isinstance(erro, ErroSap) and erro.status == 403:
             mensagem = produtos.SEM_PERFIL
-        else:
+        elif isinstance(erro, ErroSap):
             mensagem = str(erro)
+        else:
+            mensagem = "{0}: {1}".format(type(erro).__name__, erro)
         QtWidgets.QMessageBox.warning(self, titulo, mensagem)
 
+    # Pedidos em segundo plano ---------------------------------------------------------
+
+    def ocupada(self):
+        """Há pedido ao SAP em voo?"""
+        return self._tarefa is not None
+
+    def _pedir(self, tipo, descricao, funcao, aoTerminar):
+        """`funcao()` numa QgsTask (só rede); `aoTerminar(resultado, erro)` na linha
+        principal. O pedido anterior em voo é descartado."""
+        self._descartar()
+        self._tipoPedido = tipo
+        self._tarefa = tarefaSap.lancar(
+            "Ferramentas de Edição: " + descricao,
+            funcao,
+            lambda tarefa: self._terminou(tarefa, aoTerminar),
+        )
+        self.situacaoPedido.setText(descricao + "...")
+        self.ocupacao.show()
+        self.botaoCancelar.show()
+
+    def _terminou(self, tarefa, aoTerminar):
+        if tarefa is not self._tarefa:
+            return
+        self._tarefa = None
+        self._tipoPedido = None
+        self._liberar()
+        if tarefa.isCanceled():
+            self.situacaoPedido.setText("Pedido ao SAP cancelado.")
+            return
+        aoTerminar(tarefa.resultado, tarefa.erro)
+
+    def _descartar(self):
+        if self._tarefa is not None:
+            tarefa, self._tarefa = self._tarefa, None
+            self._tipoPedido = None
+            tarefa.descartar()
+
+    def _liberar(self):
+        self.situacaoPedido.setText("")
+        self.ocupacao.hide()
+        self.botaoCancelar.hide()
+
+    def cancelarPedido(self):
+        """Desiste do pedido em voo: a interface volta na hora, e a resposta que
+        chegar depois é ignorada."""
+        if self._tarefa is None:
+            return
+        self._descartar()
+        self._liberar()
+        self.situacaoPedido.setText("Pedido ao SAP cancelado.")
+
     # Projetos, lotes e folhas -------------------------------------------------------
+
+    def atualizar(self):
+        """As folhas do lote de novo; sem projetos (o pedido foi cancelado ou falhou),
+        os projetos e os lotes."""
+        if not self.projetos:
+            self.carregarProjetos()
+        else:
+            self.carregarFolhas()
 
     def carregarProjetos(self):
         sessao = self.sessao()
         if sessao is None:
             return
-        try:
-            with _Espera():
-                self.projetos = produtos.listarProjetos(sessao)
-                self.lotes = produtos.listarLotes(sessao)
-        except ErroSap as erro:
+        self._pedir(
+            "projetos",
+            "Lendo projetos e lotes do SAP",
+            lambda: (produtos.listarProjetos(sessao), produtos.listarLotes(sessao)),
+            self._projetosChegaram,
+        )
+
+    def _projetosChegaram(self, resultado, erro):
+        if erro is not None:
             self._erro("Projetos do SAP", erro)
             return
+        self.projetos, self.lotes = resultado
         self.comboProjeto.blockSignals(True)
         self.comboProjeto.clear()
         self.comboProjeto.addItem("Escolha o projeto", None)
@@ -184,20 +264,33 @@ class AbaProdutosSap(QtWidgets.QWidget):
         self._preencher()
         if self.comboLote.currentData() is not None:
             self.carregarFolhas()
+        elif self._tipoPedido == "folhas":
+            # Voltou para "Escolha o lote": a lista do lote anterior não vale mais.
+            self.cancelarPedido()
 
     def carregarFolhas(self):
         lote = self.comboLote.currentData()
         sessao = self.sessao()
         if lote is None or sessao is None:
             return
-        try:
-            with _Espera():
-                self.folhas = produtos.listarFolhas(sessao, lote["id"])["folhas"]
-        except ErroSap as erro:
+        loteId = lote["id"]
+        self._pedir(
+            "folhas",
+            "Lendo as folhas do lote {0}".format(lote.get("nome") or loteId),
+            lambda: produtos.listarFolhas(sessao, loteId)["folhas"],
+            lambda folhas, erro: self._folhasChegaram(loteId, folhas, erro),
+        )
+
+    def _folhasChegaram(self, loteId, folhas, erro):
+        atual = self.comboLote.currentData()
+        if atual is None or atual.get("id") != loteId:
+            return
+        if erro is not None:
             self.folhas = []
             self._preencher()
             self._erro("Folhas do lote", erro)
             return
+        self.folhas = folhas
         self._preencher()
 
     def _preencher(self):
