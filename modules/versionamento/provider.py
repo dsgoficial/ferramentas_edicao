@@ -48,9 +48,19 @@ ceiling the service announces (`limits.geometry_vertices`, `geometry_bytes`)
 is refused here, with the instruction to split the feature. When the service
 announces `save_wkb`, each geometry travels as its WKB in base64
 (`geometry_wkb`: 16 MB instead of 40 MB of GeoJSON for a million vertices),
-and a batch above the body the service accepts (`limits.body_bytes`) goes in
-parts by bytes, each its own save chained on the generation of the previous;
-a refused part stops the rest, and the message says what was written. A read
+and a batch above one request of the service (`limits.body_bytes`, and
+`batch_operations` operations) goes in parts. With `save_parts` (decision of
+2026-12-05, all or nothing with resumption) every part carries the same
+request_id and `part: {index, count}`: the parts wait in the service's area
+and the clone changes only with the last one, in one transaction; a refused
+part refuses the whole save with today's message, and nothing was written.
+Before the first part, the bodies of every part go to the QGIS profile with
+the pending record: a QGIS that dies between parts finishes the save when the
+activity opens again (`check_pending_saves`), sending only the parts the
+service lacks, with the same keys, and tells the operator. Without
+`save_parts` (an older service), each part is its own save chained on the
+generation of the previous; a refused part stops the rest, and the message
+says what was written. A read
 that fails is shown in the message bar (`events.readFailure`), never only in
 the log: the layer does not empty in silence.
 
@@ -63,7 +73,11 @@ The service must declare the capabilities of compat.REQUIRED_CAPABILITIES;
 a layer of a service that lacks one does not open, and says which.
 
 Undo (D026, `undo_last_save`): POST /undo undoes the last save of a live
-clone; the cache is read again afterwards.
+clone; the cache is read again afterwards. The undo names the save it undoes
+(`revision`, capability `undo_target`, `undo_save`), and the save named by an
+undo left without answer is kept on disk and sent again by the next undo: if
+the first one landed, the service answers its receipt (`replayed`) instead of
+undoing the save before.
 
 Repository model (`repository_model`, model.py). When the repository carries
 a model, the fields of the layer take from it the labels of the codes the
@@ -98,7 +112,7 @@ from qgis.core import (Qgis,QgsAbstractFeatureIterator,QgsAbstractFeatureSource,
     QgsRectangle,QgsVectorDataProvider)
 from qgis.PyQt.QtCore import QMetaType
 
-from .client import REQUEST_REUSED,Client,ServiceError,check_url,query
+from .client import REQUEST_REUSED,Client,ServiceError,check_url,query,refusal_message
 from . import compat
 from . import model as model_rules
 from . import values
@@ -415,9 +429,110 @@ def write_pending(service,repo,record):
         return False
 
 
+def _pending_parts_dir(service,repo,request_id):
+    return _pending_path(service,repo,request_id).with_suffix('.partes')
+
+
+def write_pending_parts(service,repo,record,texts):
+    """Salvamento em partes (save_parts): o corpo de cada parte, como vai ao serviço,
+    numa pasta ao lado do registro, e o registro por último (o registro só existe
+    com a cópia completa). False quando o disco recusa: o salvamento segue, mas sem
+    como concluir sozinho se o QGIS morrer no meio."""
+    import shutil
+    directory=_pending_parts_dir(service,repo,record['request_id'])
+    try:
+        if directory.exists(): shutil.rmtree(directory)
+        directory.mkdir(parents=True)
+        for index,text in enumerate(texts,start=1):
+            temporary=directory/(str(index)+'.tmp')
+            temporary.write_text(text,encoding='utf-8')
+            os.replace(temporary,directory/(str(index)+'.json'))
+    except OSError as error:
+        QgsMessageLog.logMessage('Cópia das partes do salvamento não gravada: '+str(error),LOG_TAG,Qgis.MessageLevel.Warning)
+        shutil.rmtree(directory,ignore_errors=True)
+        return False
+    return write_pending(service,repo,record)
+
+
+def pending_part_texts(service,repo,record):
+    """Os corpos das partes de um registro de salvamento em partes, na ordem; None sem a cópia completa."""
+    directory=_pending_parts_dir(service,repo,record['request_id'])
+    try: return [(directory/(str(index)+'.json')).read_text(encoding='utf-8') for index in range(1,int(record['partes'])+1)]
+    except (OSError,ValueError,TypeError,KeyError): return None
+
+
 def drop_pending(service,repo,request_id):
+    import shutil
     try: _pending_path(service,repo,request_id).unlink()
     except OSError: pass
+    shutil.rmtree(_pending_parts_dir(service,repo,request_id),ignore_errors=True)
+
+
+# Desfazer sem resposta (J5b, decisão do chefe de 2026-12-05) -----------------------
+# O desfazer NOMEIA o salvamento que desfaz (`revision`, capability `undo_target`):
+# o alvo é o `undoable` de GET /saves, gravado no perfil do QGIS antes do envio.
+# Qualquer resposta do serviço o apaga; só a falta dela o deixa, e o próximo
+# desfazer (do painel ou do provedor, nesta ou noutra sessão do QGIS) leva o MESMO
+# alvo: se o primeiro chegou, o serviço responde o recibo dele (`replayed`) e não
+# desfaz o salvamento anterior. Antes, a repetição relia a geração e desfazia
+# outro salvamento. Um salvamento novo aceito apaga o alvo guardado: o próximo
+# desfazer é o do que acabou de ser salvo.
+UNDO_CAPABILITY='undo_target'
+
+
+def _pending_undo_path(service,repo):
+    # Fora do padrão `<tag>-*.json` dos salvamentos sem resposta.
+    return pending_directory()/(_repo_tag(service,repo)+'.desfazer.json')
+
+
+def pending_undo(service,repo):
+    """O salvamento que um desfazer sem resposta de `repo` nomeou, ou None."""
+    try: record=json.loads(_pending_undo_path(service,repo).read_text(encoding='utf-8'))
+    except (OSError,ValueError): return None
+    if isinstance(record,dict) and str(record.get('repo'))==str(repo) and record.get('revision'):
+        return str(record['revision'])
+    return None
+
+
+def write_pending_undo(service,repo,revision):
+    path=_pending_undo_path(service,repo)
+    try:
+        path.parent.mkdir(parents=True,exist_ok=True)
+        temporary=path.with_suffix('.tmp')
+        temporary.write_text(json.dumps({'versao':1,'repo':str(repo),'revision':str(revision),'epoch':time.time()},
+                                        ensure_ascii=False),encoding='utf-8')
+        os.replace(temporary,path)
+        return True
+    except OSError as error:
+        QgsMessageLog.logMessage('Registro do desfazer em andamento não gravado: '+str(error),LOG_TAG,Qgis.MessageLevel.Warning)
+        return False
+
+
+def drop_pending_undo(service,repo):
+    try: _pending_undo_path(service,repo).unlink()
+    except OSError: pass
+
+
+def undo_save(client,service,repo,body):
+    """POST /repos/{repo}/undo nomeando o salvamento a desfazer: o de um desfazer
+    que ficou sem resposta, senão o `undoable` de GET /saves. Devolve a resposta do
+    serviço (com `replayed` quando o desfazer daquele salvamento já tinha chegado).
+    Sem salvamento a desfazer, vai sem nome e o serviço diz por quê."""
+    path='/repos/'+str(repo)
+    target=pending_undo(service,repo)
+    if target is None:
+        target=(client.request(path+'/saves') or {}).get('undoable')
+    if target:
+        body=dict(body,revision=str(target))
+        write_pending_undo(service,repo,target)
+    try:
+        result=client.request(path+'/undo',body,'POST')
+    except ServiceError as error:
+        # Resposta do serviço (desfez, recusou) encerra o alvo; só a falta dela o guarda.
+        if getattr(error,'status',0): drop_pending_undo(service,repo)
+        raise
+    drop_pending_undo(service,repo)
+    return result
 
 
 def pending_records(service,repo):
@@ -449,6 +564,8 @@ def _brasilia(record):
 
 
 PENDING_KINDS={True:'chegou',False:'nao_chegou',None:'indeterminado'}
+# Salvamento em partes retomado ao reabrir: o plugin mandou as partes que faltavam.
+PENDING_FINISHED='concluido'
 
 
 def _clock(record):
@@ -543,10 +660,81 @@ def pending_landed(client,record,capabilities=()):
     return False if complete and not (ours&listed) else None
 
 
+SAVE_PARTS_CAPABILITY='save_parts'
+
+
+def finish_parts(client,repo,request_id,texts,rounds=3):
+    """Conclui um salvamento em partes (capability `save_parts`): o recibo
+    (`GET /repos/{repo}/saves/{request_id}`) diz se ele já está no clone (200);
+    senão, o 404 `save_staged` lista em `staged.missing` as partes que faltam na
+    área de espera do serviço, e o 404 sem área (nunca chegou ou expirou), todas.
+    Manda só essas, com as mesmas chaves (o corpo guardado), até a última
+    responder o salvamento. Devolve (resposta do salvamento, 'chegou' quando
+    nada precisou ser mandado, 'concluido' quando mandou). A recusa do serviço
+    sobe como ServiceError (com status); o serviço inacessível também (sem)."""
+    from urllib.parse import quote
+    base='/repos/'+quote(str(repo),safe='')
+    sent=False
+    for _ in range(rounds):
+        try:
+            answer=client.request(base+'/saves/'+quote(str(request_id),safe=''))
+            return answer,(PENDING_FINISHED if sent else PENDING_KINDS[True])
+        except ServiceError as error:
+            if getattr(error,'status',0)!=404: raise
+            staged=(error.answer or {}).get('staged') if getattr(error,'code',None)=='save_staged' else None
+            missing=[int(i) for i in (staged or {}).get('missing') or []] if staged else list(range(1,len(texts)+1))
+        for index in missing:
+            if not 1<=index<=len(texts): continue
+            result=values.loads(client.request_text(base+'/features',texts[index-1],'POST'))
+            sent=True
+            if 'staged' not in result: return result,PENDING_FINISHED
+    raise ServiceError('As partes do salvamento foram enviadas e o serviço não o concluiu; confira a camada antes de '
+                       'editar de novo.')
+
+
+def parts_save_text(record,outcome,detail=None):
+    """O aviso ao operador sobre um salvamento em partes que ficou pela metade quando o QGIS fechou."""
+    clock=_clock(record)
+    head=('O salvamento em '+str(record.get('partes'))+' partes de '+clock+' (Brasília)') if clock else \
+         ('O último salvamento em '+str(record.get('partes'))+' partes')
+    counts=_counts_text(record)
+    where=str(record.get('dataset'))+', enviado '+_brasilia(record)
+    if outcome==PENDING_FINISHED:
+        return (head+' foi concluído ao reabrir a atividade: o QGIS fechou no meio do envio e o plugin mandou as partes '
+                'que faltavam. '+counts+' gravadas de uma vez. Não redesenhe essas feições: elas já estão na camada ('+
+                where+').')
+    if outcome is True:
+        return (head+' chegou ao servidor inteiro: '+counts+'. Não redesenhe essas feições: elas já estão na camada ('+
+                where+').')
+    return (head+' não pôde ser concluído ao reabrir a atividade: '+str(detail or 'recusado pelo serviço').rstrip().rstrip('.')+
+            '. Nada dele foi gravado: refaça essas edições ('+counts+'; '+where+').')
+
+
+def resume_parts(connection,service,repo,record):
+    """(situação, chegou, mensagem) de um salvamento em partes pendente, concluído
+    agora se faltavam partes; None com o serviço inacessível (o registro fica)."""
+    texts=pending_part_texts(service,repo,record)
+    if texts is None:
+        # Sem a cópia das partes não há como concluir: só o recibo responde.
+        try: landed=receipt_landed(connection.client,record)
+        except ServiceError: landed=None
+        return PENDING_KINDS[landed],landed,pending_save_text(record,landed)
+    try:
+        answer,kind=finish_parts(connection.client,repo,record['request_id'],texts)
+    except ServiceError as error:
+        if not getattr(error,'status',0): return None
+        return PENDING_KINDS[False],False,parts_save_text(record,False,refusal_message(error))
+    if isinstance(answer,dict) and answer.get('at'): record['receipt_at']=answer['at']
+    record['concluido']=kind==PENDING_FINISHED
+    return kind,True,parts_save_text(record,PENDING_FINISHED if kind==PENDING_FINISHED else True)
+
+
 def check_pending_saves(service,repo):
     """Confere no serviço os salvamentos de `repo` que ficaram sem resposta e
     avisa (events.pendingSave) se cada um chegou. Devolve [(registro, chegou)].
-    Com o serviço ainda inacessível, o registro fica para a próxima abertura."""
+    Com o serviço ainda inacessível, o registro fica para a próxima abertura.
+    O salvamento em partes que ficou pela metade é concluído aqui (`resume_parts`):
+    o registro volta com `concluido` True."""
     records=pending_records(service,repo)
     if not records: return []
     connection=connection_for(service)
@@ -555,6 +743,15 @@ def check_pending_saves(service,repo):
     try: capabilities=connection.capabilities()
     except (ServiceError,ValueError,KeyError,TypeError): capabilities=frozenset()
     for record in records:
+        if record.get('partes'):
+            outcome=resume_parts(connection,service,repo,record)
+            if outcome is None: continue
+            kind,landed,message=outcome
+            drop_pending(service,repo,record['request_id'])
+            QgsMessageLog.logMessage(message,LOG_TAG,Qgis.MessageLevel.Warning if landed is not True else Qgis.MessageLevel.Info)
+            events.pendingSave.emit(str(repo),kind,message)
+            reports.append((record,landed))
+            continue
         try:
             landed=pending_landed(connection.client,record,capabilities)
         except ServiceError as error:
@@ -1767,14 +1964,19 @@ class DsgVersioningProvider(QgsVectorDataProvider):
         if not before:
             return None
         # D044: the limit the service announces, checked before sending.
-        most=connection.limits().get('batch_operations')
+        limits=connection.limits()
+        most=limits.get('batch_operations')
         operations_sent=len(inserts)+len(updates)+len(deletes)
-        if isinstance(most,int) and operations_sent>most:
+        staged=SAVE_PARTS_CAPABILITY in connection.capabilities()
+        if isinstance(most,int) and operations_sent>most and not staged:
             raise LocalRefusal('Salvamento com '+str(operations_sent)+' operações excede o limite do serviço ('+
                                str(most)+' por salvamento); salve as edições em partes menores.')
         # The states as planned (GeoJSON): the fallback of the read back.
         planned={str(f['id']):f for f in inserts+updates}
-        parts=self._parts_by_bytes(connection,inserts,updates,deletes)
+        parts=self._parts_by_bytes(connection,inserts,updates,deletes,most if staged and type(most) is int else None)
+        if staged and len(parts)>1:
+            # Decisão do chefe de 2026-12-05: tudo ou nada, com retomada.
+            return self._send_parts(connection,actor,record,before,planned,parts)
         result=None; written=0
         for number,(part_inserts,part_updates,part_deletes) in enumerate(parts,start=1):
             try:
@@ -1810,28 +2012,93 @@ class DsgVersioningProvider(QgsVectorDataProvider):
         if 'save_wkb' not in connection.capabilities(): return feature
         return {'id':feature['id'],'properties':feature['properties'],'geometry_wkb':base64.b64encode(wkb).decode('ascii')}
 
-    def _parts_by_bytes(self,connection,inserts,updates,deletes):
+    def _parts_by_bytes(self,connection,inserts,updates,deletes,most_operations=None):
         """[(inclusões, alterações, exclusões)] de pedidos dentro do corpo que o serviço
-        aceita (`limits.body_bytes`), na ordem; um só sem o anúncio ou quando cabe.
-        Cada feição vai já na forma do pedido (`_wire`)."""
+        aceita (`limits.body_bytes`) e, com `most_operations` (salvamento em partes,
+        `save_parts`), de no máximo essas operações cada, na ordem; um só sem o anúncio
+        ou quando cabe. Cada feição vai já na forma do pedido (`_wire`). Com
+        `save_parts`, o salvamento acima do que o serviço aceita no conjunto
+        (`save_parts`, `save_parts_bytes`, `save_parts_operations`) é recusado aqui."""
         inserts=[self._wire(connection,f) for f in inserts]; updates=[self._wire(connection,f) for f in updates]
-        body=connection.limits().get('body_bytes')
-        if type(body) is not int: return [(inserts,updates,list(deletes))]
-        budget=max(body-self.BODY_SLACK,1)
+        limits=connection.limits()
+        body=limits.get('body_bytes')
+        budget=max(body-self.BODY_SLACK,1) if type(body) is int else None
         sized=[(0,f,len(values.dumps(f))+1) for f in inserts]+[(1,f,len(values.dumps(f))+1) for f in updates]+\
               [(2,d,len(json.dumps(str(d)))+1) for d in deletes]
-        if sum(size for _,_,size in sized)<=budget: return [(inserts,updates,list(deletes))]
-        parts=[]; current=([],[],[]); used=0
+        total=sum(size for _,_,size in sized)
+        if (budget is None or total<=budget) and (most_operations is None or len(sized)<=most_operations):
+            return [(inserts,updates,list(deletes))]
+        parts=[]; current=([],[],[]); used=0; count=0
         for kind,item,size in sized:
-            if size>budget:
+            if budget is not None and size>budget:
                 raise LocalRefusal(self._label(item['id'] if kind<2 else item)+': a feição ocupa '+str(size)+
                                    ' bytes no pedido, acima do corpo que o serviço aceita ('+str(body)+' bytes); '
                                    'divida a feição em partes menores e salve as partes.')
-            if used+size>budget and any(current):
-                parts.append(current); current=([],[],[]); used=0
-            current[kind].append(item); used+=size
+            full=(budget is not None and used+size>budget) or (most_operations is not None and count>=most_operations)
+            if full and any(current):
+                parts.append(current); current=([],[],[]); used=0; count=0
+            current[kind].append(item); used+=size; count+=1
         if any(current): parts.append(current)
+        if most_operations is not None:
+            most_parts=limits.get('save_parts'); most_bytes=limits.get('save_parts_bytes')
+            most_total=limits.get('save_parts_operations')
+            if (type(most_parts) is int and len(parts)>most_parts) or (type(most_bytes) is int and total>most_bytes) or \
+               (type(most_total) is int and len(sized)>most_total):
+                raise LocalRefusal('Salvamento com '+str(len(sized))+' operações e '+str(total>>20)+' MiB, em '+
+                                   str(len(parts))+' partes, acima do que o serviço aceita num salvamento ('+
+                                   str(most_total)+' operações, '+str((most_bytes or 0)>>20)+' MiB, '+str(most_parts)+
+                                   ' partes); nada foi enviado. Salve as edições em salvamentos menores.')
         return parts
+
+    def _send_parts(self,connection,actor,record,before,planned,parts):
+        """Salvamento em partes (capability `save_parts`, decisão do chefe de 2026-12-05):
+        tudo ou nada, com retomada. Cada parte é um POST /features com a MESMA chave
+        (`request_id`) e `part: {index, count}`; o serviço guarda as partes numa área
+        de espera e grava o salvamento inteiro, numa transação, quando chega a última.
+        Antes da primeira, o corpo de cada parte vai ao perfil do QGIS com o registro
+        do salvamento pendente: o QGIS que morrer no meio conclui o salvamento ao
+        reabrir (`check_pending_saves`). A recusa de qualquer parte recusa o
+        salvamento inteiro, com a mensagem de hoje: nada foi gravado."""
+        expected=self._effective_generation()
+        service=self._parts['service']; repo=self._parts['repo']; dataset=self._parts['dataset']
+        count=len(parts); bodies=[]
+        for index,(part_inserts,part_updates,part_deletes) in enumerate(parts,start=1):
+            body={'dataset':dataset,'expected_generation':expected,'inserts':part_inserts,'updates':part_updates,
+                  'deletes':part_deletes,'part':{'index':index,'count':count}}
+            if actor: body['actor']=actor
+            bodies.append(body)
+        # The same save sent again (lost answer) keeps its key, also from
+        # another provider instance (write_pending_parts).
+        key=values.dumps([repo,bodies])
+        digest=hashlib.sha256(key.encode('utf-8')).hexdigest()
+        request_id=self._save_keys.get(key) or pending_request_id(service,repo,digest) or str(uuid4())
+        self._save_keys[key]=request_id
+        texts=[values.dumps(dict(body,request_id=request_id)) for body in bodies]
+        inserts=[f for p in parts for f in p[0]]; updates=[f for p in parts for f in p[1]]; deletes=[d for p in parts for d in p[2]]
+        write_pending_parts(service,repo,{'versao':2,'repo':repo,'dataset':dataset,'request_id':request_id,'digest':digest,
+                                          'expected_generation':expected,'epoch':time.time(),'partes':count,
+                                          'inserts':[str(f['id']) for f in inserts],'updates':[str(f['id']) for f in updates],
+                                          'deletes':[str(i) for i in deletes]},texts)
+        result=None
+        try:
+            for text in texts:
+                answer=values.loads(connection.client.request_text(self._path('/features'),text,'POST'))
+                if 'staged' not in answer:
+                    result=answer; break
+            if result is None:
+                # Every part answered "kept" and the save is not written (an
+                # area that expired meanwhile): the receipt says what is missing.
+                result,_=finish_parts(connection.client,repo,request_id,texts)
+        except ServiceError as error:
+            # An answer from the service settles the key: the whole save was
+            # refused and its area discarded. Only an unreachable service (no
+            # status) leaves the parts to be finished by a new save or on reopening.
+            if getattr(error,'status',0):
+                self._save_keys.pop(key,None); drop_pending(service,repo,request_id)
+            raise
+        self._save_keys.pop(key,None); drop_pending(service,repo,request_id)
+        self._after_save(connection,record,before,planned,expected,result,inserts,updates,deletes)
+        return result
 
     def _send_part(self,connection,actor,record,before,planned,inserts,updates,deletes):
         """Um POST /features (D026: tudo ou nada) com a geração vista, e o registro dele."""
@@ -1862,6 +2129,14 @@ class DsgVersioningProvider(QgsVectorDataProvider):
                 self._save_keys.pop(key,None); drop_pending(service,repo,request_id)
             raise
         self._save_keys.pop(key,None); drop_pending(service,repo,request_id)
+        self._after_save(connection,record,before,planned,expected,result,inserts,updates,deletes)
+        return result
+
+    def _after_save(self,connection,record,before,planned,expected,result,inserts,updates,deletes):
+        """What a written save changes here: the generation, the save record, the cache."""
+        # Um salvamento novo (inteiro ou em partes): o próximo desfazer é o dele,
+        # e não o de um desfazer sem resposta (undo_save).
+        drop_pending_undo(self._parts['service'],self._parts['repo'])
         for dsg_id in [f['id'] for f in updates]+list(deletes): self._edit_bases.pop(str(dsg_id),None)
         generation=int(result['generation'])
         repository_state(self._parts['service'],self._parts['repo']).record(expected,generation,self._parts['dataset'],self._writer)
@@ -1873,7 +2148,6 @@ class DsgVersioningProvider(QgsVectorDataProvider):
         for dsg_id in deletes: self._cache.remove(dsg_id)
         self._count+=len(inserts)-len(deletes)
         self._refresh_many(connection,[planned.get(str(f['id']),f) for f in inserts+updates])
-        return result
 
     def _refresh_many(self,connection,features):
         """Store the canonical states the service kept; the sent states if they cannot be read back,
@@ -2010,12 +2284,14 @@ class DsgVersioningProvider(QgsVectorDataProvider):
         the merge or when there is nothing to undo; its message is raised as
         ServiceError. The cache is read again afterwards, so this layer shows
         the restored states. Other layers of the same activity see a foreign
-        change and read again at their next access or save."""
+        change and read again at their next access or save. The undo names
+        the save it undoes (`undo_save`): repeated after a lost answer, it
+        gets the first one's receipt (`replayed`)."""
         if self._read_only: raise ValueError(READ_ONLY_REFUSAL)
         connection=self._connection()
         body={'expected_generation':self._effective_generation()}
         if connection.actor(): body['actor']=connection.actor()
-        result=connection.client.request(self._path('/undo'),body,'POST')
+        result=undo_save(connection.client,self._parts['service'],self._parts['repo'],body)
         self.reload_from_service()
         return result
 

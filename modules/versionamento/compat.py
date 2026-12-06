@@ -27,6 +27,10 @@ REQUIRED_CAPABILITIES=(
     'save_request_id',
     'shallow_clone',
     'undo_last_save',
+    # The undo names the save it undoes (`revision`): repeated after a lost
+    # answer, it gets the first one's receipt instead of undoing the save
+    # before (decision of 2026-12-05).
+    'undo_target',
     # D040, D042: identities are canonical UUIDs and refusals carry a stable
     # code the plugin decides on (the stale save, for one).
     'uuid_identity',

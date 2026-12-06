@@ -111,7 +111,7 @@ def abrirCamadas(serviceBase,versionamento,camadas,addToProject=True,somenteLeit
     byName={}
     for item in (versionamento or {}).get('datasets') or []:
         byName.setdefault(item.get('nome'),item.get('dataset'))
-    loaded=[];missing=[]
+    loaded=[];missing=[];opened=[]
     project=QgsProject.instance()
     for camada in camadas:
         schema=camada.get('schema') or ''; nome=camada.get('nome')
@@ -129,9 +129,14 @@ def abrirCamadas(serviceBase,versionamento,camadas,addToProject=True,somenteLeit
         versioning.attach_layer(layer)
         if addToProject:
             project.addMapLayer(layer)
-        loaded.append(layer.id())
+        loaded.append(layer.id()); opened.append(layer)
     if loaded and not somenteLeitura:
-        conferirSalvamentosPendentes(serviceBase,versionamento['repo_id'])
+        reports=conferirSalvamentosPendentes(serviceBase,versionamento['repo_id'])
+        # O salvamento em partes concluído agora entrou no clone depois de as
+        # camadas abrirem: relidas, mostram o que ele gravou.
+        if any(record.get('concluido') for record,_ in reports):
+            for layer in opened:
+                layer.reload(); layer.triggerRepaint()
     return loaded,missing
 
 

@@ -30,6 +30,16 @@ REQUEST_REUSED='request_reused'
 # vem em base64 (42,7 MB) pela rota da geometria de um item, um lado por pedido;
 # o repasse do SAP lê até 64 MiB de uma resposta nomeada.
 RESPONSE_BYTES=64*1024*1024
+# Tempo limite do cliente (D7, decisão do chefe da DGEO, 2026-12-05). O POST
+# grava (salvamento, cada parte do salvamento em partes, desfazer, divisão,
+# fusão, resolução de conflito) numa
+# transação interativa do serviço com 5 s de trava e 30 s POR INSTRUÇÃO
+# (controle_acervo versionamento/backend/storage-pg-conn/src/tx.rs,
+# INTERACTIVE_STATEMENT_TIMEOUT), e o repasse do SAP não põe teto: com 30 s no
+# cliente, o lote grande sob carga desistia antes de o serviço terminar e
+# deixava o operador sem saber se gravou. A leitura continua em 30 s.
+READ_TIMEOUT=30
+WRITE_TIMEOUT=120
 REQUEST_REUSED_TEXT=('O serviço recusou o pedido porque o identificador dele já tinha sido usado com outro conteúdo '
                      '(é a proteção contra gravar em dobro). Nada foi gravado. Repita a ação: o plugin manda um '
                      'identificador novo.')
@@ -48,12 +58,16 @@ class ServiceError(ValueError):
     `violations` lista o que o modelo do repositório (ou a permissão da etapa,
     código `permission`) recusou num salvamento (`{dataset, id, field, code,
     detail}` cada), vazia para outro erro. `code` é o código estável do
-    serviço, sobre o qual o plugin decide; a mensagem só se mostra."""
-    def __init__(self,message,status=0,violations=None,code=None):
+    serviço, sobre o qual o plugin decide; a mensagem só se mostra.
+    `answer` é o corpo inteiro da resposta de erro (dict), ou None: o recibo
+    de um salvamento em partes ainda incompleto (404 `save_staged`) traz em
+    `staged` as partes que chegaram e as que faltam."""
+    def __init__(self,message,status=0,violations=None,code=None,answer=None):
         super().__init__(message)
         self.status=status
         self.violations=list(violations or [])
         self.code=code
+        self.answer=answer if isinstance(answer,dict) else None
 
 
 def check_url(url):
@@ -72,8 +86,8 @@ def service_base(sap_server):
 
 
 def _refusal(error,limit=1024*1024):
-    """(mensagem, código, violações) de uma resposta de erro do serviço ou do SAP."""
-    violations=None; code=None
+    """(mensagem, código, violações, corpo) de uma resposta de erro do serviço ou do SAP."""
+    violations=None; code=None; answer=None
     try:
         answer=json.loads(error.read(limit))
         message=answer.get('error') or answer.get('message')
@@ -83,7 +97,7 @@ def _refusal(error,limit=1024*1024):
         if isinstance(listed,list): violations=[item for item in listed if isinstance(item,dict)]
     except (ValueError,KeyError,TypeError,AttributeError,RecursionError):
         message='Falha HTTP '+str(error.code)
-    return message,code,violations
+    return message,code,violations,(answer if isinstance(answer,dict) else None)
 
 
 class Client:
@@ -115,11 +129,14 @@ class Client:
         try: return bool(self._reauth())
         except Exception: return False
 
-    def request_text(self,path,body_text=None,method=None,timeout=30):
-        """Manda `body_text` (JSON já serializado) e devolve o texto da resposta."""
+    def request_text(self,path,body_text=None,method=None,timeout=None):
+        """Manda `body_text` (JSON já serializado) e devolve o texto da resposta.
+        Sem `timeout`, o POST espera WRITE_TIMEOUT e o resto, READ_TIMEOUT (D7)."""
         data=None if body_text is None else body_text.encode('utf-8')
+        verb=method or ('GET' if data is None else 'POST')
+        if timeout is None: timeout=WRITE_TIMEOUT if verb.upper()=='POST' else READ_TIMEOUT
         for attempt in (0,1):
-            request=Request(self.url+path,data=data,method=method or ('GET' if data is None else 'POST'),
+            request=Request(self.url+path,data=data,method=verb,
                             headers=self._headers({'Content-Type':'application/json'}))
             try:
                 with urlopen(request,timeout=timeout) as response:
@@ -129,8 +146,8 @@ class Client:
                     return content.decode('utf-8')
             except HTTPError as error:
                 if attempt==0 and self._retry(error): continue
-                message,code,violations=_refusal(error)
-                raise ServiceError(message,error.code,violations,code) from None
+                message,code,violations,answer=_refusal(error)
+                raise ServiceError(message,error.code,violations,code,answer) from None
             except OSError as error:
                 raise ServiceError('Servidor SAP inacessível: '+str(getattr(error,'reason',error))) from None
 
@@ -160,7 +177,7 @@ class Client:
             request=Request(self.url+path+('&' if '?' in path else '?')+'format=dsgp1',
                             headers=self._headers({'Accept':MEDIA_TYPE,'Accept-Encoding':'gzip'}))
             try:
-                with urlopen(request,timeout=30) as response:
+                with urlopen(request,timeout=READ_TIMEOUT) as response:
                     if response.headers.get_content_type()!=MEDIA_TYPE:
                         raise ServiceError('Tipo de página incompatível com o serviço.')
                     # Uma feição acima do orçamento da página vem sozinha, até o teto anunciado.
@@ -176,7 +193,7 @@ class Client:
                                   self.feature_page_bytes,self.feature_vertices)
             except HTTPError as error:
                 if attempt==0 and self._retry(error): continue
-                message,code,_=_refusal(error)
+                message,code,_,_=_refusal(error)
                 raise ServiceError(message,error.code,None,code) from None
             except ServiceError:
                 raise

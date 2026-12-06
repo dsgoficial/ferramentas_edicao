@@ -38,7 +38,7 @@ import json
 import time
 from uuid import uuid4
 
-from qgis.PyQt.QtCore import Qt
+from qgis.PyQt.QtCore import QSettings,Qt
 from qgis.PyQt.QtGui import QColor,QFont
 from qgis.PyQt.QtWidgets import (QAbstractItemView,QApplication,QCheckBox,QComboBox,QDialog,QDialogButtonBox,
     QFormLayout,QHBoxLayout,QLabel,QLineEdit,QMessageBox,QPlainTextEdit,QPushButton,QSplitter,QTableWidget,
@@ -341,11 +341,23 @@ def pending_session(client,packageRepo,candidates=()):
         found=check(payload.session,session_repository(client,packageRepo,payload))
         if found: return found
     listing=client.request('/repos/'+packageRepo+'/sessions'+query(limit=500))
-    for row in reversed(listing.get('sessions') or []):
-        if row.get('mode')=='pull' and row.get('state')=='prepared':
-            found=check(row.get('id'),packageRepo)
-            if found: return found
+    for row in newest_prepared_pulls(listing.get('sessions') or []):
+        found=check(row.get('id'),packageRepo)
+        if found: return found
     return None
+
+
+def newest_prepared_pulls(rows):
+    """Os pulls preparados da listagem, do mais novo para o mais velho. O serviço
+    lista por identificador, um UUID aleatório que não dá a ordem de criação; o
+    `prepared_at` dá (capacidade `session_order`, controle_acervo, obra do
+    desfazer, decisão do chefe de 2026-12-05). Sem o campo (serviço anterior),
+    vale a ordem da listagem de trás para frente, como antes; a linha sem ele
+    vem depois das que o trazem."""
+    prepared=[row for row in rows if row.get('mode')=='pull' and row.get('state')=='prepared']
+    dated=[row for row in prepared if isinstance(row.get('prepared_at'),str) and row.get('prepared_at')]
+    undated=[row for row in prepared if row not in dated]
+    return sorted(dated,key=lambda row:row['prepared_at'],reverse=True)+list(reversed(undated))
 
 
 class SessionResolver:
@@ -1064,16 +1076,24 @@ class OverlapDialog(QDialog):
 # Ações do clone: desfazer, dividir, fundir, histórico ------------------------------
 
 def undo_last_save(client,serviceBase,repo):
-    """Desfaz o último salvamento do clone vivo e relê as camadas abertas dele."""
+    """Desfaz o último salvamento do clone vivo e relê as camadas abertas dele.
+
+    O pedido nomeia o salvamento (`versioning.undo_save`): repetido depois de uma
+    resposta perdida, ele recebe o recibo do primeiro (`replayed`) e não desfaz o
+    salvamento anterior."""
     layers=repo_layers(serviceBase,repo)
     if unsaved_layers(layers):
         raise ValueError('Salve ou descarte as edições pendentes das camadas antes de desfazer.')
     status=client.request('/repos/'+repo+'/status')
-    result=client.request('/repos/'+repo+'/undo',{'expected_generation':status['generation']},'POST')
+    result=versioning.undo_save(client,serviceBase,repo,{'expected_generation':status['generation']})
     reload_layers(layers)
     # As marcas de revisão pendentes não foram salvas nem desfeitas: continuam no buffer.
     result['marcas_pendentes']=sorted(layer.name() for layer in layers if review_marks_pending(layer))
     return result
+
+
+UNDO_REPLAYED_TEXT=('O desfazer anterior já tinha chegado ao servidor (a resposta dele se perdeu): '
+                    'aquele salvamento já estava desfeito, e nada foi desfeito de novo.')
 
 
 def lineage_target(layer):
@@ -1087,21 +1107,104 @@ def lineage_target(layer):
     return parts,source,sorted(selected,key=lambda item:item[0])
 
 
+# J6 (4.5.0): a divisão ou a fusão que caiu sem resposta e já estava gravada.
+# A repetição lê a geração nova e leva outro request_id, e o serviço recusa com
+# 409 "não existe viva" (provado no serviço real, controle_acervo,
+# service/tests/process_crash.rs, nos pontos depois_do_commit e
+# antes_de_responder). O serviço da obra do desfazer responde esse 409 com
+# `code: "not_alive"` (sync/src/lineage.rs, Error::NotAlive); o anterior, com o
+# genérico `conflict`. Guarda no perfil a tentativa sem resposta, chaveada por
+# (repo, operação, classe, originais) e sem a geração. No 409 dessa mesma
+# operação, o código decide primeiro: `not_alive` (ou `conflict`, do serviço
+# anterior) leva à leitura da linhagem das originais, como confirmação;
+# depreciadas por um evento da mesma operação com o mesmo motivo, a operação já
+# estava gravada. Outro código é erro, sem ler a linhagem.
+LINEAGE_NOT_ALIVE_CODES=('not_alive','conflict')
+LINEAGE_ALREADY_SAVED='A operação já tinha sido gravada no servidor; a camada foi relida.'
+LINEAGE_PENDING_SETTING='productiontools:versionamento:linhagem_sem_resposta'
+LINEAGE_PENDING_LIMIT=50
+
+
+def lineage_pending_key(repo,operation,dataset,body):
+    originals=[body['id']] if operation=='split' else sorted(body.get('ids') or [])
+    return json.dumps([repo,operation,dataset,originals],ensure_ascii=False)
+
+
+def lineage_pending(change=None):
+    """As tentativas de linhagem sem resposta guardadas no perfil ({chave: motivo});
+    `change(pendentes)` altera e grava."""
+    settings=QSettings()
+    try: pending=json.loads(settings.value(LINEAGE_PENDING_SETTING,'') or '{}')
+    except (TypeError,ValueError): pending={}
+    if not isinstance(pending,dict): pending={}
+    if change is not None:
+        change(pending)
+        while len(pending)>LINEAGE_PENDING_LIMIT: pending.pop(next(iter(pending)))
+        if pending: settings.setValue(LINEAGE_PENDING_SETTING,json.dumps(pending,ensure_ascii=False))
+        else: settings.remove(LINEAGE_PENDING_SETTING)
+    return pending
+
+
+def lineage_already_saved(client,repo,operation,dataset,body,reason):
+    """A resposta da operação que já estava gravada (como a do serviço, com
+    `already_saved`), lida da linhagem das originais, ou None: alguma original
+    ainda viva, sem evento desta operação com este motivo, ou a leitura falhou."""
+    originals=[body['id']] if operation=='split' else list(body.get('ids') or [])
+    found=None
+    for dsg_id in originals:
+        try: lineage=client.request('/repos/'+repo+'/lineage'+query(dataset=dataset,id=dsg_id))
+        except ServiceError: return None
+        if not isinstance(lineage,dict) or lineage.get('alive') is not False: return None
+        event=next((e for e in lineage.get('successors') or [] if e.get('operation')==operation and e.get('reason')==reason),None)
+        if event is None: return None
+        successors=[m.get('id') for m in event.get('successors') or []]
+        if found is not None and successors!=found: return None
+        found=successors
+    if not found: return None
+    return {'parts':found,'already_saved':True} if operation=='split' else {'result':found[0],'already_saved':True}
+
+
+def reload_layer(layer):
+    if layer.isValid(): layer.removeSelection(); layer.reload(); layer.updateExtents(); layer.triggerRepaint()
+
+
 def lineage_request(client,layer,parts,operation,body,attempts):
-    """Um salvamento de linhagem: geração atual, request_id estável para o mesmo conteúdo, releitura da camada."""
+    """Um salvamento de linhagem: geração atual, request_id estável para o mesmo conteúdo, releitura da camada.
+    A repetição da operação que caiu depois de gravada volta com `already_saved` (J6)."""
     repo=parts['repo']
     status=client.request('/repos/'+repo+'/status')
     payload=dict(body,expected_generation=status['generation'],dataset=parts['dataset'])
     content=json.dumps([repo,operation,payload],sort_keys=True,ensure_ascii=False)
     request_id=attempts.setdefault(content,str(uuid4()))
+    pending=lineage_pending_key(repo,operation,parts['dataset'],body)
     try:
         answer=json.loads(client.request_text('/repos/'+repo+'/lineage/'+operation,values.dumps(dict(payload,request_id=request_id)),'POST'))
     except ServiceError as error:
+        code=getattr(error,'status',0)
         # Resposta do serviço encerra o identificador; só a falta dela o guarda.
-        if getattr(error,'status',0): attempts.pop(content,None)
+        if code: attempts.pop(content,None)
+        if not code:
+            lineage_pending(lambda p:p.__setitem__(pending,body.get('reason')))
+            raise
+        stored=lineage_pending()
+        if code==409 and getattr(error,'code',None) in LINEAGE_NOT_ALIVE_CODES and pending in stored:
+            answer=lineage_already_saved(client,repo,operation,parts['dataset'],body,stored[pending])
+            # A original não está viva: a linhagem respondeu se foi esta operação.
+            lineage_pending(lambda p:p.pop(pending,None))
+            if answer is not None:
+                # A tentativa que caiu gravou: é um salvamento novo, e o próximo
+                # desfazer é o dele, não o alvo de um desfazer sem resposta.
+                versioning.drop_pending_undo(parts['service'],repo)
+                reload_layer(layer)
+                return answer
+        # Outra recusa (geração vencida, corpo inválido) ou o 5xx não dizem se a
+        # tentativa que caiu gravou: ela continua guardada.
         raise
     attempts.pop(content,None)
-    if layer.isValid(): layer.removeSelection(); layer.reload(); layer.updateExtents(); layer.triggerRepaint()
+    if pending in lineage_pending(): lineage_pending(lambda p:p.pop(pending,None))
+    # Um salvamento novo: o próximo desfazer é o dele (provider.undo_save).
+    versioning.drop_pending_undo(parts['service'],repo)
+    reload_layer(layer)
     return answer
 
 
@@ -1137,7 +1240,8 @@ def split(client,layer,cutWkt,reason,attempts):
     label=source._label(dsg_id)
     members=[{'properties':feature['properties'],'geometry':source.geometry_to_api(piece,label)} for piece in [geometry]+list(pieces)]
     answer=lineage_request(client,layer,parts,'split',{'id':dsg_id,'parts':members,'reason':reason},attempts)
-    return 'Feição '+dsg_id+' dividida em '+str(len(answer['parts']))+' partes ('+', '.join(answer['parts'])+'); a original foi depreciada.',answer
+    text='Feição '+dsg_id+' dividida em '+str(len(answer['parts']))+' partes ('+', '.join(answer['parts'])+'); a original foi depreciada.'
+    return (LINEAGE_ALREADY_SAVED+' '+text if answer.get('already_saved') else text),answer
 
 
 def fuse(client,layer,prevail,reason,attempts):
@@ -1155,7 +1259,8 @@ def fuse(client,layer,prevail,reason,attempts):
         raise ValueError(str(error)+' As feições selecionadas precisam formar uma única geometria da classe.') from None
     properties=next(item[1]['properties'] for item in selected if item[0]==prevail)
     answer=lineage_request(client,layer,parts,'fuse',{'ids':ids,'result':{'properties':properties,'geometry':geometry},'reason':reason},attempts)
-    return str(len(ids))+' feições fundidas em '+str(answer['result'])+'; as originais foram depreciadas.',answer
+    text=str(len(ids))+' feições fundidas em '+str(answer['result'])+'; as originais foram depreciadas.'
+    return (LINEAGE_ALREADY_SAVED+' '+text if answer.get('already_saved') else text),answer
 
 
 def history(client,repo,dataset,dsg_id,after=0):
@@ -1312,7 +1417,8 @@ class VersioningPanel(QDialog):
         result=undo_last_save(self.client,self.serviceBase,self.repo)
         cancelled=result.get('lineage_cancelled') or []
         marks=result.get('marcas_pendentes') or []
-        self.message(('Operação de linhagem cancelada: as originais voltaram e as partes foram removidas.' if cancelled else
+        self.message((UNDO_REPLAYED_TEXT if result.get('replayed') else
+                      'Operação de linhagem cancelada: as originais voltaram e as partes foram removidas.' if cancelled else
                       'Salvamento desfeito: '+str(result.get('features',0))+' feição(ões) voltaram ao estado anterior.')+
                      (' As marcas de revisão ainda não salvas ('+', '.join(marks)+') não foram desfeitas nem salvas: '
                       'continuam no buffer e vão ao serviço quando a barra de revisão salvar.' if marks else ''))
@@ -1410,7 +1516,7 @@ class SaveReports:
     def pending(self,repo,kind,message):
         """Aviso, ao reabrir a atividade, do salvamento que ficou sem resposta."""
         self.last_pending=(repo,kind,message)
-        show=QMessageBox.information if kind=='chegou' else QMessageBox.warning
+        show=QMessageBox.information if kind in ('chegou','concluido') else QMessageBox.warning
         show(self.window(),'Salvamento sem resposta',message)
 
     def decide_overlap(self,title,overlaps):
