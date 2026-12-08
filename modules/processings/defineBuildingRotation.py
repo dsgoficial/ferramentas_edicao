@@ -17,6 +17,7 @@
 """
 
 from qgis.PyQt.QtCore import QCoreApplication
+from qgis.PyQt.QtGui import QTransform
 from qgis.core import (
     Qgis,
     QgsCoordinateReferenceSystem,
@@ -151,21 +152,30 @@ class DefineBuildingRotation(QgsProcessingAlgorithm):
             parameters, self.INPUT_MIN_DIST, context
         )
 
-        # metros no terreno -> unidade do CRS da camada de edificações
+        # Em CRS geográfico a tolerância é medida em metros no elipsoide (ver
+        # localMetricFrame e getNearestGeometry): o fator fixo de grau do
+        # EPSG:3857 (111.319 m), medido em grau euclidiano, encurtava a
+        # tolerância leste-oeste para cerca de 50 m x cos(latitude), 42,0 m a -33.
+        self.ellipsoidMeasure = None
         if buildingsLyr.crs().isGeographic():
             d = QgsDistanceArea()
             d.setSourceCrs(
                 QgsCoordinateReferenceSystem("EPSG:3857"),
                 QgsCoordinateTransformContext(),
             )
-            distance = d.convertLengthMeasurement(
-                toleranceMeters, Qgis.DistanceUnit.Degrees
-            )
             # abaixo de 1 mm a edificação está sobre a referência
             onLine = d.convertLengthMeasurement(0.001, Qgis.DistanceUnit.Degrees)
+            self.ellipsoidMeasure = QgsDistanceArea()
+            self.ellipsoidMeasure.setSourceCrs(
+                buildingsLyr.crs(), context.transformContext()
+            )
+            if not self.ellipsoidMeasure.setEllipsoid(
+                buildingsLyr.crs().ellipsoidAcronym()
+            ):
+                self.ellipsoidMeasure.setEllipsoid("GRS80")
         else:
-            distance = toleranceMeters
             onLine = 0.001
+        distance = toleranceMeters
 
         # Ordem = PRIORIDADE cartográfica: a edificação orienta-se à rodovia
         # se houver uma na tolerância; senão ferrovia; e assim por diante.
@@ -269,12 +279,48 @@ class DefineBuildingRotation(QgsProcessingAlgorithm):
         angle = (before.azimuth(after) + (-90 if leftOf < 0 else 90)) % 360
         return angle if angle > 0 else 360.0
 
+    def localMetricFrame(self, point):
+        """Em CRS geográfico, a transformação afim do grau para metros no
+        elipsoide em torno do ponto (origem no ponto, eixo x para leste e y
+        para norte, com os metros por grau de longitude e de latitude
+        medidos no elipsoide da camada naquela latitude), e esses dois
+        fatores. Até a tolerância (dezenas de metros) o erro é desprezível."""
+        step = 1e-3
+        x, y = point.x(), point.y()
+        kx = (
+            self.ellipsoidMeasure.measureLine(
+                core.QgsPointXY(x - step / 2, y), core.QgsPointXY(x + step / 2, y)
+            )
+            / step
+        )
+        ky = (
+            self.ellipsoidMeasure.measureLine(
+                core.QgsPointXY(x, y - step / 2), core.QgsPointXY(x, y + step / 2)
+            )
+            / step
+        )
+        return QTransform(kx, 0.0, 0.0, ky, -kx * x, -ky * y), kx, ky
+
     def getNearestGeometry(self, distance, pointGeometry):
         """Geometria mais próxima dentro da tolerância, respeitando a ordem
         de prioridade das camadas de referência. Dentro de uma camada, a
-        menor distância vence."""
+        menor distância vence. Em CRS geográfico, a distância e a tolerância
+        são em metros no elipsoide (localMetricFrame); a geometria devolvida
+        fica no CRS da camada de edificações."""
         rect = pointGeometry.boundingBox()
-        rect.grow(distance)
+        toMeters = None
+        if self.ellipsoidMeasure is not None:
+            toMeters, kx, ky = self.localMetricFrame(pointGeometry.asPoint())
+            # a caixa de busca cresce em grau, por eixo, com 1% de folga
+            rect = core.QgsRectangle(
+                rect.xMinimum() - 1.01 * distance / kx,
+                rect.yMinimum() - 1.01 * distance / ky,
+                rect.xMaximum() + 1.01 * distance / kx,
+                rect.yMaximum() + 1.01 * distance / ky,
+            )
+            origin = QgsGeometry.fromPointXY(core.QgsPointXY(0.0, 0.0))
+        else:
+            rect.grow(distance)
         for layer, transform in self.referenceLayers:
             searchRect = rect
             if transform is not None:
@@ -290,7 +336,12 @@ class DefineBuildingRotation(QgsProcessingAlgorithm):
                     continue
                 if transform is not None:
                     geom.transform(transform)
-                distanceFound = pointGeometry.distance(geom)
+                if toMeters is not None:
+                    geomMeters = QgsGeometry(geom)
+                    geomMeters.transform(toMeters)
+                    distanceFound = origin.distance(geomMeters)
+                else:
+                    distanceFound = pointGeometry.distance(geom)
                 if distanceFound > distance:
                     continue
                 if shortestDistance is None or distanceFound < shortestDistance:

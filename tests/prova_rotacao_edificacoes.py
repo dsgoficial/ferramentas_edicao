@@ -21,6 +21,12 @@ direção de via (0, 45, 90 e 135 graus, no plano do CRS):
 - edificação a 60 m, fora da tolerância: não rotaciona (o simb_rot fica nulo).
 Conta também as saídas ROTATED e NO_REFERENCE de cada rodada.
 
+Casos de tolerância (2.3.21), em cada latitude: edificações a 40, 45, 49, 51 e 55 m a leste
+de uma via norte-sul e a norte de uma via leste-oeste (distância perpendicular no
+elipsoide). As de 40 a 49 m rotacionam (90 e 360); as de 51 e 55 m ficam nulas. E, a -33,
+a edificação com uma via norte-sul a 30 m a oeste e uma via leste-oeste a 34 m ao sul, na
+mesma camada: vence a mais próxima em metros, a de 30 m (rotação 90).
+
 Como reprova o código antigo (qgis4 até 2.3.19, 2c7df5e9; sap3 até 2.5.2, faa730f5): o
 ponto mais próximo vinha de QgsGeometryUtils.closestPoint, que chama o closestSegment com
 o épsilon padrão Qgis.DEFAULT_SEGMENT_EPSILON (1e-8). O sqrDistToLine trata a distância
@@ -31,6 +37,14 @@ direção da via. O código antigo falha em 59 das 132 conferências: as edifica
 8 e 10 m e as de 5 m além da ponta, menos onde a normal esperada coincide com 180 e a de
 10 m ao lado da via norte-sul a -33, onde o grau de longitude é mais curto e 10 m passam
 de 1e-4 grau. As de 12 m em diante e a de 20 m além da ponta saem iguais antes e depois.
+
+Como os casos de tolerância reprovam o código antigo (qgis4 até 2.3.20, 516a7913; sap3 até
+2.5.3, 886df5fa): a tolerância de 50 m virava grau pelo fator fixo do EPSG:3857 (50 /
+111.319 = 4,49e-4 grau) e era medida em grau euclidiano. A leste, o grau de longitude tem
+111.319 x cos(latitude) m, e a tolerância real caía para 42,0 m a -33 e 48,1 m a -15,8:
+as edificações a 45 e 49 m da via norte-sul a -33 e a de 49 m a -15,8 não rotacionavam.
+Na via de 30 m a oeste contra a de 34 m ao sul, a -33, a de 34 m é a menor em grau (3,07e-4
+contra 3,21e-4) e vencia: a rotação saía 360 em vez de 90.
 
 Uso (Windows, QGIS 4):
     "<QGIS>\\bin\\python-qgis.bat" tests\\prova_rotacao_edificacoes.py <saida.json> [--plugin-pai <pasta que contém ferramentas_edicao>] [--plugins-perfil <pasta que contém DsgTools>]
@@ -237,6 +251,96 @@ def rodar(nomeLat, centro, direcao):
                     for c in falhas))
 
 
+def executar(nome, edificacoes, vias):
+    """Roda o algoritmo com as edificações [(rótulo, ponto, esperado ou None)] e as vias
+    [lista de pontos], e confere o simb_rot relido do provedor e as contagens."""
+    projeto = QgsProject.instance()
+    projeto.removeAllMapLayers()
+    edif = camada("constr_edificacao_p", "MultiPoint", campos=True)
+    feats = []
+    for rotulo, p, _ in edificacoes:
+        f = QgsFeature(edif.fields())
+        f.setAttributes([rotulo, NULL])
+        f.setGeometry(QgsGeometry.fromWkt(f"MULTIPOINT(({p[0]!r} {p[1]!r}))"))
+        feats.append(f)
+    edif.dataProvider().addFeatures(feats)
+    edif.updateExtents()
+    lyrVias = camada("infra_via_deslocamento_l", "MultiLineString", campos=True)
+    fvs = []
+    for pts in vias:
+        fv = QgsFeature(lyrVias.fields())
+        fv.setGeometry(QgsGeometry.fromWkt(
+            "MULTILINESTRING((" + ",".join(f"{x!r} {y!r}" for x, y in pts) + "))"))
+        fvs.append(fv)
+    lyrVias.dataProvider().addFeatures(fvs)
+    lyrVias.updateExtents()
+    outras = [camada("infra_ferrovia_l", "MultiLineString"), camada("elemnat_trecho_drenagem_l", "MultiLineString"),
+              camada("cobter_massa_dagua_a", "MultiPolygon"), camada("cobter_area_edificada_a", "MultiPolygon")]
+    for lyr in [edif, lyrVias] + outras:
+        projeto.addMapLayer(lyr)
+    params = {
+        "INPUT": edif, "ONLU_SELECTED": False, "INPUT_FIELD": "simb_rot", "INPUT_MIN_DIST": TOLERANCIA,
+        "INPUT_ROADS": lyrVias, "INPUT_RAILWAYS": outras[0], "INPUT_DRAINAGES": outras[1],
+        "INPUT_WATER_BODIES": outras[2], "INPUT_BUILT_UP_AREAS": outras[3],
+    }
+    context = QgsProcessingContext()
+    context.setProject(projeto)
+    fb = Feedback()
+    context.setFeedback(fb)
+    rodada = {"casos": []}
+    try:
+        res = processing.run(ALG, params, context=context, feedback=fb)
+        rodada["ROTATED"] = res.get("ROTATED")
+        rodada["NO_REFERENCE"] = res.get("NO_REFERENCE")
+    except Exception as e:
+        rodada["excecao"] = f"{type(e).__name__}: {e}"
+    if edif.isEditable() and not edif.commitChanges():
+        rodada["commit"] = edif.commitErrors()
+    gravado = {f["id"]: f["simb_rot"] for f in edif.dataProvider().getFeatures()}
+    nRot = sum(1 for e in edificacoes if e[2] is not None)
+    rodada["ok_contagem"] = (rodada.get("ROTATED") == nRot
+                             and rodada.get("NO_REFERENCE") == len(edificacoes) - nRot)
+    for rotulo, p, esperado in edificacoes:
+        obtido = gravado.get(rotulo)
+        obtido = None if obtido is None or obtido == NULL else round(float(obtido), 4)
+        ok = obtido is None if esperado is None else (obtido is not None and difAngular(obtido, esperado) <= FOLGA)
+        rodada["casos"].append({"caso": rotulo, "esperado": esperado, "obtido": obtido, "ok": ok})
+    rodada["ok"] = rodada["ok_contagem"] and all(c["ok"] for c in rodada["casos"])
+    log["rodadas"][nome] = rodada
+    falhas = [c for c in rodada["casos"] if not c["ok"]]
+    print(("OK    " if rodada["ok"] else "FALHA ") + f"{nome}: ROTATED={rodada.get('ROTATED')} "
+          f"NO_REFERENCE={rodada.get('NO_REFERENCE')}" + (f" | {rodada['excecao']}" if "excecao" in rodada else "")
+          + "".join(f"\n        {c['caso']}: esperado {c['esperado']}, obtido {c['obtido']}" for c in falhas))
+
+
+TOLERANCIA_DIST = (40, 45, 49, 51, 55)
+
+
+def rodarTolerancia(nomeLat, centro):
+    """Via norte-sul com edificações a leste, e via leste-oeste com edificações a norte,
+    a 40, 45, 49, 51 e 55 m (perpendicular, no elipsoide), espaçadas de 200 m ao longo da
+    via. Rotação esperada: 90 (leste) e 360 (norte) até 49 m; nula a 51 e 55 m."""
+    for direcao, lado, nomeVia in ((0.0, 90.0, "via_norte_sul"), (90.0, 0.0, "via_leste_oeste")):
+        a = desloca(centro, direcao + 180, 700)
+        b = desloca(centro, direcao, 700)
+        edificacoes = []
+        for i, d in enumerate(TOLERANCIA_DIST):
+            pe = desloca(centro, direcao, -400 + 200 * i)
+            edificacoes.append((f"{d} m", desloca(pe, lado, d), normaliza(lado) if d < TOLERANCIA else None))
+        executar(f"tolerancia_{nomeLat}_{nomeVia}", edificacoes, [[a, b]])
+
+
+def rodarMaisProxima():
+    """A -33: via norte-sul a 30 m a oeste e via leste-oeste a 34 m ao sul da edificação,
+    na mesma camada. Vence a de 30 m: rotação 90."""
+    centro = LATITUDES["sul"]
+    oeste = desloca(centro, 270, 30)
+    sul = desloca(centro, 180, 34)
+    viaNS = [desloca(oeste, 180, 500), desloca(oeste, 0, 500)]
+    viaLO = [desloca(sul, 270, 500), desloca(sul, 90, 500)]
+    executar("mais_proxima_em_metros_sul", [("30 m O x 34 m S", centro, 90.0)], [viaNS, viaLO])
+
+
 def principal():
     import ferramentas_edicao
     from ferramentas_edicao.modules.processings.provider import Provider
@@ -253,6 +357,9 @@ def principal():
     for nomeLat, centro in LATITUDES.items():
         for direcao in DIRECOES:
             rodar(nomeLat, centro, direcao)
+    for nomeLat, centro in LATITUDES.items():
+        rodarTolerancia(nomeLat, centro)
+    rodarMaisProxima()
 
 
 try:

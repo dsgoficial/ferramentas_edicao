@@ -1,5 +1,28 @@
 # CHANGELOG
 
+## 2.3.21
+
+Correção de bug ("Verifica Sobreposição de Símbolos", verifysymboloverlap), banco em coordenadas geográficas:
+- A lista de exceções (via com massa d'água, via com drenagem, drenagem com drenagem e as demais) comparava as camadas de entrada, mas os pares a verificar saem das cópias reprojetadas para o EPSG:3857: no banco geográfico nenhuma exceção valia, e a via com a drenagem a menos de uma faixa de símbolo dava flag. As exceções passam a comparar as camadas processadas.
+- A cópia reprojetada saía com o nome "output" (o da saída do processing) e com o estilo padrão: as flags vinham com "output" em camada_1 e camada_2, as regras por nome de camada (caixa d'água, torre de energia, ponto cotado suprimido) não valiam, e o tamanho do símbolo medido era o do marcador padrão de 2 mm, não o do estilo da carta. A cópia passa a levar o nome e o estilo da camada de entrada.
+- O aviso de reprojeção saía duas vezes; sai uma.
+
+Correção de bug ("Verifica Sobreposição de Símbolos"), id inteiro:
+- Com o atributo id inteiro, montar o id da flag (id1 + "_" + id2) dava TypeError, o par de camadas inteiro caía no except com só uma linha de log, e nenhuma flag daquele par saía. O id da flag passa a ser montado em texto.
+- O descarte da feição consigo mesma e do par já visto comparava o atributo id também entre camadas diferentes: com id inteiro, a feição 1 de uma camada e a 1 da outra eram tomadas pela mesma, e o par (1, 2) escondia o (2, 1). O par passa a se identificar pelo id interno de cada camada preparada, e o descarte do simétrico só vale dentro da mesma camada. Com id uuid nada muda.
+- No cancelamento, o cálculo das faixas de símbolo devolvia nada e o passo seguinte quebrava (AttributeError) em vez de encerrar; passa a encerrar a camada e seguir para o cancelamento.
+
+Correção de bug ("Rótulo Fronteira" e "Insere Rótulo de Fronteira"), banco em coordenadas geográficas:
+- O lado do rótulo saía do segmento mais próximo pelo closestSegmentWithContext com o épsilon padrão, que zera a distância de todo segmento a menos de 1e-4 grau (cerca de 11 m): perto de uma dobra do limite, o clique a menos de 11 m dos dois segmentos ficava com o primeiro, e o rótulo saía do lado trocado. A sonda do processing também cai nesse alcance quando o afastamento em metros passa abaixo de 11 m (o padrão de 4,5 mm na escala 1:2.000 dá 9 m). O épsilon passa a 0.
+
+Correção de bug ("Definir rotação de edificações", definebuildingrotation), banco em coordenadas geográficas:
+- A tolerância em metros virava grau pelo fator fixo do EPSG:3857 (111.319 m por grau) e era medida em grau: a leste e a oeste ela encolhia com o cosseno da latitude, e a tolerância padrão de 50 m valia 48,1 m a -15,8 e 42,0 m a -33. A distância passa a ser medida em metros no elipsoide da camada, e a via mais próxima também se escolhe em metros (a -33, a via a 30 m a oeste perdia para a de 34 m ao sul). O ângulo gravado não muda.
+
+Provas (QGIS 4 sem interface, plugin pelo provedor):
+- tests/prova_sobreposicao_simbolos.py ganha os casos geográficos (exceção, nome da camada na flag, estilo, aviso único), os de id inteiro e uuid e o do cancelamento; reprova o código da 2.3.20 em 8 dos 17 casos.
+- tests/prova_lado_rotulo_fronteira.py (nova): o lado do ponto perto da dobra, a -15,8 e a -33, conferido no UTM; reprova o código da 2.3.20 em 4 dos 12 casos.
+- tests/prova_rotacao_edificacoes.py ganha as edificações a 40, 45, 49, 51 e 55 m a leste e a norte da via, a -2, -15,8 e -33, e a via mais próxima em metros; reprova o código da 2.3.20 em 4 das 31 conferências novas, e as 132 antigas saem iguais.
+
 ## 2.3.20
 
 Correção de bug ("Definir rotação de edificações", definebuildingrotation):
