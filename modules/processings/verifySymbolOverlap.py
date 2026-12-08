@@ -568,9 +568,23 @@ class VerifySymbolOverlap(QgsProcessingAlgorithm):
         else:
             frameLyr = None
 
-        # If no layers or all layers are empty, return
+        # Prepare output fields
+        fields = QgsFields()
+        fields.append(QgsField("id", QMetaType.Type.QString))
+        fields.append(QgsField("camada_1", QMetaType.Type.QString))
+        fields.append(QgsField("camada_2", QMetaType.Type.QString))
+        (feats_sink, feats_sink_id) = self.parameterAsSink(
+            parameters,
+            self.OUTPUT,
+            context,
+            fields,
+            Qgis.WkbType.MultiPolygon,
+            output_crs or QgsCoordinateReferenceSystem("EPSG:3857"),
+        )
+
+        # Sem camada nenhuma, a saída sai vazia (o processing exige o dicionário)
         if len(allLayers) == 0:
-            return
+            return {self.OUTPUT: feats_sink_id}
 
         # If any layer is geographic, inform the user
         if geographic_layers_exist:
@@ -604,20 +618,6 @@ class VerifySymbolOverlap(QgsProcessingAlgorithm):
 
         layersSet = self.generateLayerSet(projected_layers)
         verifyList = [layerSet for layerSet in layersSet if layerSet not in exceptions]
-
-        # Prepare output fields
-        fields = QgsFields()
-        fields.append(QgsField("id", QMetaType.Type.QString))
-        fields.append(QgsField("camada_1", QMetaType.Type.QString))
-        fields.append(QgsField("camada_2", QMetaType.Type.QString))
-        (feats_sink, feats_sink_id) = self.parameterAsSink(
-            parameters,
-            self.OUTPUT,
-            context,
-            fields,
-            Qgis.WkbType.MultiPolygon,
-            output_crs or QgsCoordinateReferenceSystem("EPSG:3857"),
-        )
 
         multiStepFeedback.setCurrentStep(1)
         multiStepFeedback.pushInfo(self.tr("Calculando as interseções."))
@@ -1169,15 +1169,16 @@ class VerifySymbolOverlap(QgsProcessingAlgorithm):
         context,
         feedback=None,
     ):
+        # Sempre devolve um set: o chamador itera o retorno
         featsToRemove = set()
         nFeats = len(feats)
         if nFeats == 0:
-            return
+            return set()
         if feedback is not None:
             progressStep = 100 / nFeats
         for step, feat in enumerate(feats):
             if feedback is not None and feedback.isCanceled():
-                return
+                return set()
             if feedback is not None:
                 feedback.setProgress(progressStep * step)
             geom = feat.geometry()
@@ -1187,14 +1188,18 @@ class VerifySymbolOverlap(QgsProcessingAlgorithm):
         if frameLyr is None:
             return featsToKeep
         dissolvedFrame = self.algRunner.runDissolve(frameLyr, context)
+        dissolved_geom = None
         for feat in dissolvedFrame.getFeatures():
             dissolved_geom = feat.geometry()
             break
-        for feat in featsToKeep:
-            feat_geom = feat.geometry()
-            if not feat_geom.intersects(dissolved_geom):
-                featsToKeep.remove(feat)
-        return featsToKeep
+        # Moldura sem feição não filtra, como a moldura ausente (o dissolve da
+        # camada vazia devolve uma feição de geometria nula)
+        if dissolved_geom is None or dissolved_geom.isEmpty():
+            return featsToKeep
+        # Fica a flag que toca a moldura (filtrar sem remover do set iterado)
+        return {
+            feat for feat in featsToKeep if feat.geometry().intersects(dissolved_geom)
+        }
 
     def reprojectLayer(self, inputLayer, targetCrs, context, feedback=None):
         """

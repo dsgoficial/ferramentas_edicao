@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 2.3.19
+
+Correção de bug ("Verifica Sobreposição de Símbolos", verifysymboloverlap):
+- A carta sem nenhuma sobreposição de símbolo, a rodada limpa, terminava em erro (TypeError) em vez de sair com zero flags: o filtro final devolvia nada quando não havia flag, e o algoritmo iterava esse nada. O mesmo no cancelamento.
+- Com a moldura (o modelo sempre a passa), qualquer sobreposição que não tocasse a moldura derrubava o algoritmo (RuntimeError "Set changed size during iteration"), porque o filtro removia a flag do conjunto que percorria. A flag fora da moldura passa a ser descartada, e a que toca a moldura fica, como a regra já pretendia.
+- A camada de moldura sem feição descartaria todas as flags (o dissolve dela devolve uma geometria nula, que nada intersecta): passa a não filtrar, como a moldura ausente.
+- Sem nenhuma camada de entrada, o algoritmo devolvia None, e o processing recusava o resultado; passa a devolver a saída vazia.
+- tests/prova_sobreposicao_simbolos.py: o algoritmo de verdade, pelo provedor, no QGIS 4 sem interface, com as 26 camadas do banco de edição em memória, moldura e escala 1:25.000; reprova o código da 2.3.18 em cinco dos seis casos.
+
 ## 2.3.18
 
 Manutenção:
