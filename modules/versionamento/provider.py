@@ -1672,7 +1672,7 @@ class DsgVersioningProvider(QgsVectorDataProvider):
             sent=self._send_batch(connection,self._save.actor,planned)
             self._save.sent=True
             # Salvamento gravado pelo gancho, o caminho de todo commit pela tela do QGIS: o
-            # plugin pede de novo a divergência com o bloco (obra F4), como em `_send`.
+            # plugin pede de novo a divergência com o lote (obra F4), como em `_send`.
             if sent is not None: events.saveReport.emit(self._uri,'saved','Salvamento gravado.')
             return
         except ServiceError as error:
@@ -1940,7 +1940,7 @@ class DsgVersioningProvider(QgsVectorDataProvider):
             self._violations=list(error.violations)
             self._report('stale' if self._is_stale(error) else 'refused',self._batch_failure(error))
             return False
-        # Salvamento gravado: o plugin pede de novo a divergência com o bloco (obra F4,
+        # Salvamento gravado: o plugin pede de novo a divergência com o lote (obra F4,
         # `conflitos.atividade.DivergenceWatch`); a barra de mensagens não mostra este aviso.
         if sent is not None: events.saveReport.emit(self._uri,'saved','Salvamento gravado.')
         return True

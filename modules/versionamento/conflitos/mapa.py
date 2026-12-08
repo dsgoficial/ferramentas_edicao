@@ -15,7 +15,7 @@ As setas de sentido (drenagem, curva de nível) vêm por cima em qualquer modo.
 com o snapping ligado nas camadas da atividade, e devolve o que o operador
 editou com as ferramentas normais do QGIS e do DsgTools.
 
-`presence_layer` monta a camada "Presença no bloco" (só leitura).
+`presence_layer` monta a camada "Presença no lote" (só leitura).
 """
 import math
 
@@ -36,7 +36,7 @@ VERTEX_STYLES={'added':((200,0,160),'acrescentado: magenta'),'removed':((215,25,
 VERTEX_PAIRS=(('base','theirs','O que a outra edição mudou'),('base','mine','O que a minha edição mudou'),
               ('mine','theirs','Minha contra a outra'))
 PRESENCE_PROPERTY='dsgversioning/presenca'
-PRESENCE_NAME='Presença no bloco'
+PRESENCE_NAME='Presença no lote'
 EDIT_LAYER_PROPERTY='dsgversioning/edicao_conflito'
 
 
@@ -379,7 +379,7 @@ class MapEdit(QObject):
             except Exception: pass
 
 
-# Presença no bloco ----------------------------------------------------------------------
+# Presença no lote ----------------------------------------------------------------------
 
 def presence_features(collection):
     """Feições (GeoJSON) da resposta da presença: FeatureCollection, lista, ou `{dados: ...}`."""
@@ -389,10 +389,10 @@ def presence_features(collection):
 
 
 def presence_layer(collection,layer=None):
-    """A camada "Presença no bloco" (UTs do bloco com edição não integrada), nova ou
+    """A camada "Presença no lote" (UTs do lote com edição não integrada), nova ou
     `layer` com as feições trocadas. Só leitura, com o nome do operador no rótulo."""
     if layer is None:
-        layer=QgsVectorLayer('MultiPolygon?crs=EPSG:4326','Presença no bloco','memory')
+        layer=QgsVectorLayer('MultiPolygon?crs=EPSG:4326','Presença no lote','memory')
         from qgis.PyQt.QtCore import QMetaType
         provider=layer.dataProvider()
         provider.addAttributes([QgsField('ut_id',QMetaType.Type.LongLong),QgsField('operador',QMetaType.Type.QString),

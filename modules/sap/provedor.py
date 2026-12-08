@@ -18,7 +18,8 @@ registra e é a dona.
 A conexão de outro plugin para o mesmo servidor não é substituída: trocá-la
 poria o token deste plugin nas camadas do SAP Operador, que gravam com a
 identidade do token. Quando ela existe, a sessão deste plugin é a dela
-(`sessaoDoOperador`).
+(`sessaoDoOperador`). A sessão que o Operador ENTREGA pela integração da 2.6.0
+(`integracao.py`) registra a conexão só quando ele ainda não registrou a sua.
 """
 import sys
 
@@ -119,6 +120,14 @@ def conectar(sessao):
         )
         return dono, base
     if sessao.origem == "operador":
+        # A sessão é a do SAP Operador (a que ele registrou, ou a que ele entregou
+        # pela integração da 2.6.0, `integracao.ativarSessao`). Sem conexão no dono
+        # (o Operador ainda não abriu camada da atividade), ou com a conexão de um
+        # login anterior DESTE plugin (outro usuário, talvez), registra a do
+        # Operador: o token e o novo login dele são a mesma identidade das camadas
+        # dele. A conexão que o próprio Operador registrou fica.
+        if existente is None or _nossas.get(base) is existente:
+            _nossas[base] = dono.register_connection(base, sessao.token, None, sessao.reautenticar)
         return dono, base
     _nossas[base] = dono.register_connection(base, sessao.token, None, sessao.reautenticar)
     return dono, base

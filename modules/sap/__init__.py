@@ -14,6 +14,8 @@ O plugin entra no SAP como o SAP Operador (login próprio, token, novo login no
 - `folha.py`: a moldura da folha densificada e o filtro de camada por expressão.
 - `camadas.py`: `tabelaDaCamada`, o nome da tabela de qualquer camada.
 - `loginDialog.py`: a janela de login no SAP.
+- `integracao.py`: a entrada do SAP Operador (2.6.0), "Gerar carta" e
+  "Ferramentas de edição" na atividade de Edição, com o contrato versionado.
 
 O código do provedor é a cópia em `modules/versionamento/` (manifesto SHA-256,
 `.dev/copiar_versionamento.py`).

@@ -1,5 +1,5 @@
 """Telas do versionamento no QGIS: conflitos da finalização e da atualização com
-o bloco, desfazer, dividir, fundir, histórico, as recusas por campo de um
+o lote, desfazer, dividir, fundir, histórico, as recusas por campo de um
 salvamento, a sobreposição de edição sobre geração vencida e o aviso do
 salvamento que ficou sem resposta.
 
@@ -13,9 +13,9 @@ meu, deles e o resultado em bandas no SRC do mapa; o resultado inteiro
 (propriedades e geometria) é composto aqui e vai ao `resolve`. Ficam os atalhos
 "Manter tudo o meu" e "Manter tudo o deles", a exclusão no resultado, a
 depreciação (só "Aceitar a depreciação"), a paginação, "Finalizar de novo" e
-"Fechar". O lado do operador num merge do clone no bloco: "meu" é a ORIGEM
-(`theirs`, o clone da atividade), "deles" é o DESTINO (`ours`, o bloco, ou o
-lote na integração); no pull é o contrário (`sides`).
+"Fechar". O lado do operador num merge do clone no lote: "meu" é a ORIGEM
+(`theirs`, o clone da atividade), "deles" é o DESTINO (`ours`, o lote, ou a
+base na integração do lote); no pull é o contrário (`sides`).
 
 A ferramenta de conflito da obra F1 a F4 (dezembro de 2026) mora em
 `conflitos/`: a tela (`ConflictDialog`, em `conflitos/dialogo.py`, lida daqui
@@ -23,7 +23,7 @@ por `__getattr__`), as regras sem widget (`conflitos/nucleo.py`), o mapa
 (`conflitos/mapa.py`) e a prévia e a divergência (`conflitos/atividade.py`).
 Os rótulos são "Minha edição", "Edição de <nome>, <data>" e "Original".
 
-"Atualizar com o bloco" (4.5.0) chama a rota do SAP por uma função que o
+"Atualizar com o lote" (4.5.0; com o lote desde a 4.6.0) chama a rota do SAP por uma função que o
 controlador entrega (`pull`): este arquivo não importa o cliente do SAP.
 
 As chamadas são síncronas (cursor de espera): a tela é modal e o volume é o
@@ -46,6 +46,7 @@ from qgis.PyQt.QtWidgets import (QAbstractItemView,QApplication,QCheckBox,QCombo
 from qgis.core import (Qgis,QgsCoordinateReferenceSystem,QgsCoordinateTransform,QgsCsException,QgsGeometry,
     QgsMessageLog,QgsProject,QgsRectangle,QgsVectorLayer,QgsWkbTypes)
 
+from . import andamento
 from . import model as model_rules
 from . import provider as versioning
 from . import values
@@ -54,15 +55,22 @@ from .conflitos import nucleo as conflict_rules
 from .conflitos.mapa import ComparisonView as ConflictMapView
 
 LOG_TAG=versioning.LOG_TAG
-# "Atualizar com o bloco" (4.5.0): o SAP 3.0 oferece o pull do bloco no clone
+# "Atualizar com o lote" (4.5.0; com o lote desde a 4.6.0): o SAP 3.0 oferece o pull do lote no clone
 # da atividade em `POST /api/versionamento/atividade/:id/atualizar`
 # (controle_acervo, server/src/versionamento/versionamento_route.js e
 # ciclo_atividade.js, `atualizar`), com o mesmo 409 `{sessao_id, repo_id,
 # conflitos}` do `finaliza`. O painel recebe do controlador a função que chama
 # a rota; sem ela, o botão fica escondido.
-PULL_UNSAVED=('Salve ou descarte as edições pendentes antes de atualizar com o bloco: a atualização relê as camadas, '
-              'e o buffer não salvo ficaria sobre um estado que mudou. Camadas com edição pendente: ')
-PULL_UNAVAILABLE='A atualização com o bloco é pedida pelo SAP: abra o painel pelo botão da atividade em execução.'
+#
+# Na INTEGRAÇÃO do lote (pacote com `versionamento.papel` 'integracao') o
+# repositório é o do lote e o pull vem da base: o botão e as frases dizem
+# "a base" (decisão do chefe da DGEO de 2026-12-07, `andamento.pull_parent`).
+# As constantes são as das demais atividades; o painel monta as da integração.
+PULL_UNSAVED_TEMPLATE=('Salve ou descarte as edições pendentes antes de atualizar com {0}: a atualização relê as camadas, '
+                       'e o buffer não salvo ficaria sobre um estado que mudou. Camadas com edição pendente: ')
+PULL_UNAVAILABLE_TEMPLATE='A atualização com {0} é pedida pelo SAP: abra o painel pelo botão da atividade em execução.'
+PULL_UNSAVED=PULL_UNSAVED_TEMPLATE.format('o lote')
+PULL_UNAVAILABLE=PULL_UNAVAILABLE_TEMPLATE.format('o lote')
 
 OPERATIONS={'insert':'Inclusão','update':'Alteração','delete':'Exclusão','deprecate':'Depreciação'}
 LINEAGE_OPERATIONS={'split':'divisão','fuse':'fusão','deprecate':'depreciação','redistribute':'substituição','cancel':'cancelamento'}
@@ -93,6 +101,11 @@ COMPOSED_UNJUSTIFIED='Composição por campo (sem justificativa)'
 BOTH_UNJUSTIFIED='Ficar com as duas (sem justificativa)'
 BOTH_UNSUPPORTED=('O serviço desta instalação ainda não aceita "Ficar com as duas" na inclusão concorrente. '
                   'Escolha uma das feições, ou fique com a sua e refaça a outra depois de integrar.')
+# As duas inclusões fora da seleção do destino (classe, atributo ou área): o
+# serviço recusa o "ficar com as duas" com 409 `selection` e não grava nada
+# (decisão do chefe de 2026-12-06, contrato seção 14).
+BOTH_SELECTION=('As duas inclusões estão fora da área desta atividade, e "Ficar com as duas" não se aplica: '
+                'fique com uma delas. Nada foi gravado.')
 # Rota ausente no servidor (versão anterior): a tela segue sem o recurso.
 MISSING_ROUTE=(404,405,501)
 UNSUPPORTED={'review':'O servidor desta instalação ainda não guarda a marca de revisado: ela não foi gravada.',
@@ -137,7 +150,7 @@ def lineage_reason(operation,reason):
     return typed
 STATUSES={'merged':'composição automática','conflict':'conflito','resolved':'resolvido'}
 # Lado do operador numa sessão de MERGE (`mode` push): a sessão mora no pai, e o
-# clone da atividade (ou o bloco, na integração) é a origem, `theirs`.
+# clone da atividade (ou o lote, na integração) é a origem, `theirs`.
 MINE='theirs'; THEIRS='ours'
 
 
@@ -145,7 +158,7 @@ def sides(mode):
     """(meu, deles) de uma sessão pelo `mode` dela. No PULL a sessão mora no
     próprio clone do operador (destino, `ours`), e o pai é a origem; no merge é
     o contrário. Medido contra o serviço real no roteiro de ponta a ponta
-    (controle_acervo, versionamento/docker/ponta_a_ponta): o pull do bloco no
+    (controle_acervo, versionamento/docker/ponta_a_ponta): o pull do lote no
     clone traz `ours` = o que o operador gravou."""
     return ('ours','theirs') if mode=='pull' else (MINE,THEIRS)
 
@@ -245,7 +258,7 @@ def repo_layers(serviceBase,repo):
 # a barra acumula as marcas no buffer da camada da grade, sem salvar a cada
 # clique, e marca a camada com esta propriedade enquanto houver marca pendente;
 # ela mesma salva (botão, ao desligar, ao trocar de camada, no Finalizar). O
-# desfazer e o "Atualizar com o bloco" não esperam por elas: a camada é relida
+# desfazer e o "Atualizar com o lote" não esperam por elas: a camada é relida
 # só no provedor, e o buffer com as marcas fica como estava.
 REVIEW_MARKS_PROPERTY='DsgTools/reviewMarksPending'
 
@@ -321,7 +334,7 @@ def pending_session(client,packageRepo,candidates=()):
 
     Confere primeiro as candidatas (a que o SAP guarda no repositório da
     atividade, e a do último 409 desta sessão do QGIS) e depois as sessões de
-    pull preparadas no próprio clone, onde mora a do "Atualizar com o bloco"
+    pull preparadas no próprio clone, onde mora a do "Atualizar com o lote"
     (o operador lista as sessões do clone dele pelo repasse). Pendente é a
     sessão preparada com conflito por decidir."""
     seen=set()
@@ -363,7 +376,7 @@ def newest_prepared_pulls(rows):
 class SessionResolver:
     """Lê os itens de uma sessão e grava as decisões (rotas de sessão do repasse).
 
-    `home` é o repositório da atividade (o clone, ou o bloco na integração): é
+    `home` é o repositório da atividade (o clone, ou o lote na integração): é
     dele que se leem as classes e o modelo, porque o repasse só deixa o
     operador ler, no pai, a sessão do próprio finaliza.
 
@@ -452,7 +465,7 @@ class SessionResolver:
     def all_items(self,limit=500):
         """(itens com conflito, pendentes ou já decididos, contadores da sessão, truncado):
         todas as páginas, sem as composições automáticas. A sessão é a de uma unidade
-        de trabalho (ou de um bloco); acima de `MAX_ITEMS` a leitura para e avisa."""
+        de trabalho (ou de um lote); acima de `MAX_ITEMS` a leitura para e avisa."""
         items=[]; cursor=None; counts={}; truncated=False; read=0
         while True:
             page=self.items(False,cursor,limit)
@@ -585,6 +598,7 @@ class SessionResolver:
             try: return self._send(body)
             except ServiceError as error:
                 if getattr(error,'status',0)==400 or missing_route(error): raise ValueError(BOTH_UNSUPPORTED+' ('+str(error)+')') from None
+                if getattr(error,'code',None)=='selection': raise ValueError(BOTH_SELECTION+' ('+str(error)+')') from None
                 raise
         self.hydrate(item)
         if item.get('only_absent'):
@@ -1299,24 +1313,28 @@ class HistoryDialog(QDialog):
 
 
 class VersioningPanel(QDialog):
-    """Ações do clone da atividade (ou do bloco, na integração).
+    """Ações do clone da atividade (ou do lote, na integração).
 
     `conflicts` e `pull` são funções do controlador (o SAP é chamado por ele,
     não por este arquivo): `conflicts()` reabre a sessão com conflito pendente
-    e `pull()` pede ao SAP o "Atualizar com o bloco"; cada uma devolve
-    {'atualizado': bool, 'mensagem': str, 'erro': bool}.
+    e `pull()` pede ao SAP o "Atualizar com o lote" (na integração do lote,
+    pacote com `papel` 'integracao', o pull vem da base e o botão diz
+    "Atualizar com a base"); cada uma devolve
+    {'atualizado': bool, 'mensagem': str, 'erro': bool, 'aviso': bool opcional}.
 
-    `divergence()` (opcional) lê do SAP quantas feições o bloco mudou na área da
+    `divergence()` (opcional) lê do SAP quantas feições o lote mudou na área da
     atividade desde a última atualização do clone: o aviso aparece ao abrir o
-    painel, com "Atualizar" ao lado. `presence()` (opcional) lê as UTs do bloco
+    painel, com "Atualizar" ao lado. `presence()` (opcional) lê as UTs do lote
     com edição não integrada (GeoJSON 4326), mostradas na camada "Presença no
-    bloco", só leitura, com o nome do operador."""
+    lote", só leitura, com o nome do operador."""
     def __init__(self,parent,iface,serviceBase,versionamento,conflicts=None,somenteLeitura=False,pull=None,
                  divergence=None,presence=None):
         super().__init__(parent)
         self.iface=iface; self.serviceBase=serviceBase; self.versionamento=dict(versionamento or {})
         self.repo=self.versionamento.get('repo_id'); self.conflicts=conflicts; self.pullAction=pull; self.attempts={}
         self.divergenceAction=divergence; self.presenceAction=presence; self.presenceLayer=None
+        # De onde vem o pull: 'a base' na integração do lote, 'o lote' nas demais.
+        self.pullParent=andamento.pull_parent(self.versionamento)
         # Só para ver ("Abrir Atividade do Operador"): fica só o histórico, que lê.
         self.somenteLeitura=bool(somenteLeitura)
         self.setWindowTitle('Versionamento da atividade'); self.setObjectName('dsgVersioningPanel'); self.resize(480,240)
@@ -1333,17 +1351,17 @@ class VersioningPanel(QDialog):
         self.splitButton=self.button(row,'versioningSplit','Dividir feição',self.split)
         self.fuseButton=self.button(row,'versioningFuse','Fundir feições',self.fuse)
         row=QHBoxLayout(); layout.addLayout(row)
-        self.pull=self.button(row,'versioningPull','Atualizar com o bloco',self.update_from_parent)
+        self.pull=self.button(row,'versioningPull',andamento.pull_button_text(self.versionamento),self.update_from_parent)
         self.pull.setVisible(callable(pull) and not self.somenteLeitura)
         self.conflictsButton=self.button(row,'versioningConflicts','Conflitos pendentes',self.open_conflicts)
         self.conflictsButton.setVisible(callable(conflicts) and not self.somenteLeitura)
         for button in (self.undoButton,self.splitButton,self.fuseButton):
             button.setVisible(not self.somenteLeitura)
         row=QHBoxLayout(); layout.addLayout(row)
-        self.presenceButton=self.button(row,'versioningPresence','Presença no bloco',self.show_presence)
+        self.presenceButton=self.button(row,'versioningPresence','Presença no lote',self.show_presence)
         self.presenceButton.setVisible(callable(presence))
         row.addStretch(1)
-        # Aviso de divergência com o bloco (prevenir o conflito antes que ele exista).
+        # Aviso de divergência com o lote (prevenir o conflito antes que ele exista).
         row=QHBoxLayout(); layout.addLayout(row)
         self.divergenceNotice=QLabel(); self.divergenceNotice.setWordWrap(True); self.divergenceNotice.setObjectName('versioningDivergence')
         self.divergenceNotice.setStyleSheet('color: #8a5a00;'); row.addWidget(self.divergenceNotice,1)
@@ -1360,33 +1378,33 @@ class VersioningPanel(QDialog):
         except Exception as error:
             # Rota ausente (servidor anterior) ou 409 (sem clone vivo): o aviso fica calado.
             if not (missing_route(error) or getattr(error,'status',0)==409): raise
-            QgsMessageLog.logMessage('Divergência com o bloco não lida: '+str(error),LOG_TAG,Qgis.MessageLevel.Info)
+            QgsMessageLog.logMessage('Divergência com o lote não lida: '+str(error),LOG_TAG,Qgis.MessageLevel.Info)
             self.show_divergence({})
             return None
         self.show_divergence(answer)
         return answer
 
     def show_divergence(self,answer):
-        """Mostra (ou esconde, sem mudança) "o bloco mudou N feições na sua área..."."""
+        """Mostra (ou esconde, sem mudança) "o lote mudou N feições na sua área..."."""
         from .conflitos.atividade import divergence_text
         text=divergence_text(answer)
         self.divergenceNotice.setText(text); self.divergenceNotice.setVisible(bool(text))
         self.divergenceUpdate.setVisible(bool(text) and callable(self.pullAction) and not self.somenteLeitura)
 
     def show_presence(self):
-        """"Presença no bloco": cria ou atualiza a camada (só leitura) das UTs com edição não integrada."""
+        """"Presença no lote": cria ou atualiza a camada (só leitura) das UTs com edição não integrada."""
         from .conflitos import mapa
-        if not callable(self.presenceAction): raise ValueError('A presença no bloco é pedida pelo SAP: abra o painel pela atividade.')
+        if not callable(self.presenceAction): raise ValueError('A presença no lote é pedida pelo SAP: abra o painel pela atividade.')
         answer=self.presenceAction()
         layer=self.presenceLayer if self.presenceLayer is not None and self.presenceLayer.isValid() else mapa.find_presence_layer()
         created=layer is None
         layer=mapa.presence_layer(answer,layer)
         if created: QgsProject.instance().addMapLayer(layer)
         self.presenceLayer=layer
-        self.presenceButton.setText('Atualizar a presença no bloco')
+        self.presenceButton.setText('Atualizar a presença no lote')
         count=layer.featureCount()
-        self.message(('Nenhuma unidade de trabalho do bloco com edição não integrada.' if count==0 else
-                      str(count)+(' unidade de trabalho do bloco tem' if count==1 else ' unidades de trabalho do bloco têm')+
+        self.message(('Nenhuma unidade de trabalho do lote com edição não integrada.' if count==0 else
+                      str(count)+(' unidade de trabalho do lote tem' if count==1 else ' unidades de trabalho do lote têm')+
                       ' edição ainda não integrada: veja a camada "'+layer.name()+'" (só leitura).'))
         return layer
 
@@ -1403,8 +1421,12 @@ class VersioningPanel(QDialog):
         except Exception as error:
             self.message(model_rules.refusal_text(error.violations,'\n') if getattr(error,'violations',None) else refusal_message(error),True)
 
-    def message(self,text,error=False):
-        self.notice.setText(text); self.notice.setStyleSheet('color: #a23434;' if error else 'color: #176e69;')
+    def message(self,text,error=False,warning=False):
+        # Erro em vermelho; aviso (o que segue no servidor depois de parar a
+        # espera do 409 `operacao_em_andamento`, ou a recusa do serviço) no âmbar
+        # do aviso de divergência; o resto em verde.
+        self.notice.setText(text)
+        self.notice.setStyleSheet('color: #a23434;' if error else 'color: #8a5a00;' if warning else 'color: #176e69;')
 
     def active(self):
         return self.iface.activeLayer() if self.iface is not None else None
@@ -1461,14 +1483,15 @@ class VersioningPanel(QDialog):
         return dialog
 
     def update_from_parent(self):
-        """"Atualizar com o bloco": recusa com edição pendente (nada sai ao SAP), pede o
-        pull pela função do controlador e relê as camadas do clone quando ele atualizou.
-        O 409 com sessão abre a tela de conflitos do lado do controlador."""
+        """"Atualizar com o lote" ("com a base" na integração do lote): recusa com edição
+        pendente (nada sai ao SAP), pede o pull pela função do controlador e relê as camadas
+        do clone quando ele atualizou. O 409 com sessão abre a tela de conflitos do lado do
+        controlador."""
         self.refuseReadOnly()
-        if not callable(self.pullAction): raise ValueError(PULL_UNAVAILABLE)
+        if not callable(self.pullAction): raise ValueError(PULL_UNAVAILABLE_TEMPLATE.format(self.pullParent))
         layers=repo_layers(self.serviceBase,self.repo)
         pending=sorted(layer.name() for layer in unsaved_layers(layers))
-        if pending: raise ValueError(PULL_UNSAVED+', '.join(pending)+'.')
+        if pending: raise ValueError(PULL_UNSAVED_TEMPLATE.format(self.pullParent)+', '.join(pending)+'.')
         return self.settle(self.pullAction(),layers)
 
     def open_conflicts(self):
@@ -1481,7 +1504,7 @@ class VersioningPanel(QDialog):
         answer=answer if isinstance(answer,dict) else {}
         if answer.get('atualizado'):
             reload_layers(layers if layers is not None else repo_layers(self.serviceBase,self.repo))
-        if answer.get('mensagem'): self.message(answer['mensagem'],bool(answer.get('erro')))
+        if answer.get('mensagem'): self.message(answer['mensagem'],bool(answer.get('erro')),bool(answer.get('aviso')))
         return answer
 
 
@@ -1561,7 +1584,7 @@ class SaveReports:
         return next((items for items in (getattr(layer.dataProvider(),'last_violations',None) for layer in self.layers(source)) if items),[])
 
     def report(self,source,kind,message):
-        # 'saved' só alimenta o aviso de divergência com o bloco (controlador do plugin).
+        # 'saved' só alimenta o aviso de divergência com o lote (controlador do plugin).
         if kind=='saved': return
         layers=self.layers(source)
         title='Versionamento · '+(layers[0].name() if layers else 'camada')

@@ -1,4 +1,4 @@
-"""A tela de resolução de conflitos de uma sessão (finalização, integração, atualização com o bloco).
+"""A tela de resolução de conflitos de uma sessão (finalização, integração, atualização com o lote).
 
 Uma janela com quatro áreas (plano "SAP 3.0: conflitos", seção "A tela do Operador"):
 - no alto, o contador "N pendentes de M", os filtros por classe, tipo de
@@ -129,7 +129,7 @@ class DecisionsDialog(QDialog):
 
 
 class ConflictDialog(QDialog):
-    """Conflitos de uma sessão (finalização da atividade, integração ou atualização com o bloco).
+    """Conflitos de uma sessão (finalização da atividade, integração ou atualização com o lote).
 
     Aceita (`accept`) pelo botão de repetir ("Finalizar de novo"), que só liga
     com zero pendente: quem abriu chama a rota outra vez. Fechar mantém a
@@ -145,12 +145,12 @@ class ConflictDialog(QDialog):
         try: pull=resolver.mode()=='pull'
         except (ServiceError,ValueError,AttributeError) as error:
             QgsMessageLog.logMessage('Modo da sessão não lido: '+str(error),LOG_TAG,Qgis.MessageLevel.Warning)
-        self.setWindowTitle(('Conflitos da atualização com o bloco' if pull else 'Conflitos da integração')+' · sessão '+resolver.session+
+        self.setWindowTitle(('Conflitos da atualização com o lote' if pull else 'Conflitos da integração')+' · sessão '+resolver.session+
                             (' · só para ver' if self.somenteLeitura else ''))
         self.setObjectName('dsgConflictDialog'); base._fit(self,1280,720)
         layout=QVBoxLayout(self)
         intro=QLabel(READ_ONLY if self.somenteLeitura else
-                     ('O que você gravou na atividade (Minha edição) conflita com o que chegou do bloco. ' if pull else
+                     ('O que você gravou na atividade (Minha edição) conflita com o que chegou do lote. ' if pull else
                       'O que você gravou na atividade (Minha edição) conflita com o que já foi integrado. ')+
                      'Escolha, campo a campo, o que fica no resultado e grave (1, 2 e 3 escolhem Minha, Outra e Original no '
                      'campo em foco; Enter grava; N e P passam ao próximo e ao anterior pendente). Fechar mantém a atividade '
@@ -744,8 +744,7 @@ class ConflictDialog(QDialog):
                                                        ('delete','Aceitar a exclusão',self.accept_deletion),
                                                        ('original','Voltar ao original',self.revert_original)],locked)
         elif kind=='inclusao':
-            self._special('As duas edições incluíram uma feição nova com a mesma identidade. Fique com uma, com a outra, ou '
-                          'com as duas (a outra ganha identificador novo).',
+            self._special(nucleo.both_text(item,(mine,theirs)),
                           [('mine','Ficar com a minha',lambda:self.decide('mine')),('theirs','Ficar com a outra',lambda:self.decide('theirs')),
                            ('both','Ficar com as duas',self.decide_both)],locked)
             allowed=getattr(self.resolver,'both_allowed',None)
@@ -998,8 +997,7 @@ class ConflictDialog(QDialog):
                 advanced=self.next_pending(from_key=key)
         text='Decisão gravada para '+str(item['feature_id'])+'.'
         renumbered=(answer or {}).get('renumbered') if isinstance(answer,dict) else None
-        if isinstance(renumbered,dict) and renumbered.get('to'):
-            text+=' A feição '+str(renumbered.get('from') or item['feature_id'])+' entrou também com o identificador novo '+str(renumbered['to'])+'.'
+        text+=nucleo.renumbered_text(renumbered,self.resolver.sides(),item['feature_id'])
         if not self.pending: text+=' Nenhum conflito pendente: repita a finalização (ou a atualização).'
         else: text+=' Faltam '+plural(self.pending,'pendente','pendentes')+('; aberto o próximo.' if advanced else '.')
         self.message(text)

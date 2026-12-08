@@ -4,7 +4,7 @@
 
 Plugin QGIS para edição e geração de cartas topográficas e ortoimagens seguindo normas cartográficas brasileiras. Desenvolvido pelo 1º CGEO (Exército Brasileiro).
 
-- **Versão atual:** 2.5.3 (dois modos de exportação, banco e SAP 3.0; a Carta Ortoimagem lê a EDGV Topo 2.0)
+- **Versão atual:** 2.6.0 (dois modos de exportação, banco e SAP 3.0; a entrada do SAP Operador; a Carta Ortoimagem lê a EDGV Topo 2.0 desde a 2.5.1)
 - **QGIS mínimo:** 4.0 (Qt6)
 - **Repositório:** https://github.com/dsgoficial/ferramentas_edicao
 - **Branches vivas:** `sap3` (esta, o plugin do SAP 3.0, 2.5.x) e `qgis4` (a produção do SAP 2.3.5, 2.3.x). A `master` é legada: não recebe trabalho. A `sap3` substitui a `qgis4` no lançamento do SAP 3.0; até lá as duas convivem. Confira por `git ls-remote --heads origin`.
@@ -49,6 +49,7 @@ ferramentas_edicao/
   - **Modo SAP 3.0** (aba "Produtos do SAP 3.0", `modules/sap/abaProdutos.py`; `--sap --uuid/--lote` no standalone): sem arquivo e sem editar o JSON no plugin. Login no SAP (`sessao.py`, cliente `ferramentas_edicao`, ou a sessão do SAP Operador), projeto, lote e folhas por `modules/sap/produtos.py` (`/acompanhamento/projetos`, `/acompanhamento/lotes`, `/metadados/json_edicao/lote/:id/folhas`, `/metadados/json_edicao/produto/:uuid`), o JSON de cada folha em memória e validado com `origem=ORIGEM_SAP` (bloco `fonte`, `banco` recusado). As camadas vêm do provedor `dsgversioning` (`provedor.py` registra a conexão no módulo DONO), do clone da atividade em execução quando o dado de produção é o da fonte e a UT cobre a folha, senão da base só leitura (`fonte.escolherRepositorio`), recortadas pela moldura densificada (`folha.py`). Folha que falha fica no relatório do fim (`MapBuildController.relatorioSap`) e não derruba as outras. O modo é para operador e gerente da produção (403 vira essa frase).
   - **Segundo plano** (`modules/sap/tarefa.py`): o login, as listas da aba e cada pedido do lote (o JSON da folha, a atividade em execução, o modelo da base, o grid numérico na folha) rodam numa `QgsTask`; só o `finished`, na linha principal, mexe em widget. O run do modo SAP é um gerador de `Pedido` (`_passosDaExportacao` e `_exportarFolha`): no QGIS a `ConducaoEmSegundoPlano` o conduz com janela de progresso e "Cancelar" e o run volta na hora; sem interface, `executarNaLinha` roda os mesmos passos e o run devolve o relatório. A montagem da carta e o PDF ficam na linha principal (o layout do QGIS exige), entre um pedido e outro. Cancelar descarta o pedido em voo e marca a folha em curso e as que faltam como canceladas no relatório.
   - Os algoritmos casam camada com tabela por `camadas.tabelaDaCamada`, que serve à camada do PostGIS e à do `dsgversioning`.
+- **Entrada do SAP Operador (2.6.0, decisão do chefe da DGEO de 2026-12-07):** "Gerar carta" e "Ferramentas de edição" no painel da atividade de Edição do Operador chamam `EditionPlugin.abrirCartaDaAtividade(sessao, lote, folhas)` e `mostrarFerramentasDeEdicao()`, com a versão do contrato em `INTEGRACAO_SAP_OPERADOR` (contrato e conferências em `modules/sap/integracao.py`). O Operador nunca importa este pacote: acha o plugin em `qgis.utils.plugins`. "Gerar carta" reaproveita a aba (`AbaProdutosSap.preselecionar`) e não exporta sem a confirmação do operador. Mudança incompatível no contrato sobe `VERSAO_CONTRATO` e a versão mínima que o Operador cobra.
 - `modules/versionamento/` é CÓPIA do módulo do SAP Operador: não edite aqui; recopie por `python .dev/copiar_versionamento.py` e confira por `python tests/versionamento/conferir_copia_versionamento.py`.
 - **Factory:** MapBuilder factories para cada tipo de produto
 - **Strategy:** Builders diferentes (TopoMapBuilder, OrthoMapBuilder, OmMapBuilder)
@@ -82,7 +83,7 @@ black .
 
 ## Notas Importantes
 
-- Testes: `ferramentas_edicao_cli/tests` (unittest, sem QGIS) e as provas em `tests/sap/` (`prova_fonte_sap.py`, `prova_dois_modos.py`), scripts que rodam no `python-qgis.bat` do QGIS 4 offscreen contra o servidor falso do SAP Operador e saem com código 1 na falha; `tests/prova_sobreposicao_simbolos.py` roda o "Verifica Sobreposição de Símbolos" pelo provedor, com as camadas do banco de edição em memória; `tests/prova_rotacao_edificacoes.py` roda o "Definir rotação de edificações" pelo provedor, com camadas de memória em EPSG:4674
+- Testes: `ferramentas_edicao_cli/tests` (unittest, sem QGIS) e as provas em `tests/sap/` (`prova_fonte_sap.py`, `prova_dois_modos.py`, `prova_integracao_operador.py`), scripts que rodam no `python-qgis.bat` do QGIS 4 offscreen contra o servidor falso do SAP Operador e saem com código 1 na falha; `tests/prova_sobreposicao_simbolos.py` roda o "Verifica Sobreposição de Símbolos" pelo provedor, com as camadas do banco de edição em memória; `tests/prova_rotacao_edificacoes.py` roda o "Definir rotação de edificações" pelo provedor, com camadas de memória em EPSG:4674
 - Sem CI/CD configurado
 - Recursos incluem limites municipais IBGE 2025, estilos QML, templates QPT
 - O plugin é instalado diretamente no diretório de plugins do QGIS

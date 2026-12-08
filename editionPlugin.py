@@ -40,6 +40,12 @@ from .modules.helpBrowser import HelpBrowser
 class EditionPlugin:
     """QGIS Plugin Implementation."""
 
+    # Versão do contrato com o SAP Operador ("Gerar carta" e "Ferramentas de
+    # edição" na atividade de Edição, 2.6.0): o Operador lê este atributo pelo
+    # objeto do plugin em qgis.utils.plugins e recusa, com a versão mínima, o
+    # plugin sem ele. O contrato está em modules/sap/integracao.py.
+    INTEGRACAO_SAP_OPERADOR = 1
+
     def __init__(self, iface):
         self.iface = iface
         self.debugMode = (Path(__file__).parent / ".env").exists()
@@ -260,3 +266,21 @@ class EditionPlugin:
             return
         self.dlg.show()
         self.dlg.exec()
+
+    # Entrada do SAP Operador (contrato INTEGRACAO_SAP_OPERADOR) ------------------------
+
+    def abrirCartaDaAtividade(self, sessao, lote, folhas, parent=None):
+        """"Gerar carta" da atividade de Edição do SAP Operador: o diálogo de
+        exportação na aba "Produtos do SAP 3.0", com a sessão do Operador e as
+        folhas da UT marcadas; exportar é o operador que confirma. Devolve
+        {'ok', 'mensagem', 'avisado'}. Ver modules/sap/integracao.py."""
+        from .modules.sap import integracao
+
+        return integracao.abrirCarta(self, sessao, lote, folhas, parent)
+
+    def mostrarFerramentasDeEdicao(self, parent=None):
+        """"Ferramentas de edição" do SAP Operador: mostra a barra do plugin, sem
+        ativar ferramenta. Devolve {'ok', 'mensagem', 'avisado'}."""
+        from .modules.sap import integracao
+
+        return integracao.mostrarFerramentas(self, parent)

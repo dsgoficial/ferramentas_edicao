@@ -5,9 +5,9 @@
   vértices e a validação do resultado antes de gravar).
 - `mapa`: o que se desenha nos mapas (sobrepor com transparência, cortina,
   vértices, setas de sentido), a edição do resultado numa camada temporária
-  ("Editar no mapa") e a camada "Presença no bloco".
+  ("Editar no mapa") e a camada "Presença no lote".
 - `dialogo`: a tela de resolução (`ConflictDialog`, reexportada por `painel`).
-- `atividade`: a prévia antes de finalizar e o aviso de divergência com o bloco.
+- `atividade`: a prévia antes de finalizar e o aviso de divergência com o lote.
 
 Sem import do pacote do plugin (só relativo): o diretório `versionamento`
 inteiro é copiado igual para o SAP Gerente (`.dev/copiar_versionamento.py`).

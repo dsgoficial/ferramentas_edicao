@@ -12,6 +12,13 @@ Os pedidos ao SAP (projetos e lotes, folhas do lote) rodam em segundo plano,
 numa QgsTask (`tarefa.py`, decisão do chefe da DGEO de 2026-12-05): a aba mostra
 "Lendo do SAP" com o botão "Cancelar" e segue viva, e só o `aoTerminar`, na linha
 principal, preenche combos e tabela. Um pedido novo descarta o anterior.
+
+Na 2.6.0 o SAP Operador abre a aba já escolhida ("Gerar carta" na atividade de
+Edição, decisão do chefe da DGEO de 2026-12-07, `integracao.py`):
+`preselecionar` relê projetos e lotes pela leitura de sempre da aba, escolhe o
+projeto e o lote da atividade e marca as folhas da unidade de trabalho quando a
+lista do lote chega. Nada se exporta sozinho: o operador escolhe a pasta de
+saída e confirma em "Gerar cartas".
 """
 from qgis.PyQt import QtCore, QtWidgets
 
@@ -36,6 +43,9 @@ class AbaProdutosSap(QtWidgets.QWidget):
         # O pedido ao SAP em voo (TarefaSap), ou None, e o que ele lê.
         self._tarefa = None
         self._tipoPedido = None
+        # O lote e as folhas que o SAP Operador pediu (`preselecionar`), até a lista
+        # do lote chegar e as folhas serem marcadas; None fora disso.
+        self._preselecao = None
 
         # Sessão
         self.situacaoSessao = QtWidgets.QLabel()
@@ -101,6 +111,11 @@ class AbaProdutosSap(QtWidgets.QWidget):
         self.tabela.itemChanged.connect(self._marcacaoMudou)
         self.contagem = QtWidgets.QLabel()
 
+        # O que a pré-seleção do SAP Operador marcou (ou não achou) no lote.
+        self.situacaoAtividade = QtWidgets.QLabel()
+        self.situacaoAtividade.setWordWrap(True)
+        self.situacaoAtividade.hide()
+
         aviso = QtWidgets.QLabel(
             "O JSON de cada folha vem do SAP e não se edita aqui: o ajuste se faz nos metadados "
             "do SAP 3.0. A folha da sua atividade em execução sai do clone dela; as outras, da base."
@@ -115,6 +130,7 @@ class AbaProdutosSap(QtWidgets.QWidget):
         layout.addLayout(linhaBusca)
         layout.addWidget(self.tabela, 1)
         layout.addWidget(self.contagem)
+        layout.addWidget(self.situacaoAtividade)
         layout.addWidget(aviso)
         self._mostrarSessao()
         self._contar()
@@ -246,6 +262,7 @@ class AbaProdutosSap(QtWidgets.QWidget):
             self.comboProjeto.addItem(projeto["nome"], projeto)
         self.comboProjeto.blockSignals(False)
         self._projetoMudou()
+        self._escolherLoteDaPreselecao()
 
     def _projetoMudou(self, *args):
         projeto = self.comboProjeto.currentData()
@@ -260,6 +277,14 @@ class AbaProdutosSap(QtWidgets.QWidget):
         self._loteMudou()
 
     def _loteMudou(self, *args):
+        lote = self.comboLote.currentData()
+        if self._preselecao is not None and lote is not None and str(lote.get("id")) != str(
+            self._preselecao["lote_id"]
+        ):
+            # A pessoa escolheu outro lote antes de a lista da atividade chegar.
+            self._preselecao = None
+        if self._preselecao is None:
+            self._dizerAtividade("")
         self.folhas = []
         self._preencher()
         if self.comboLote.currentData() is not None:
@@ -288,10 +313,14 @@ class AbaProdutosSap(QtWidgets.QWidget):
         if erro is not None:
             self.folhas = []
             self._preencher()
+            if self._preselecao is not None:
+                self._preselecao = None
+                self._dizerAtividade("As folhas do lote da atividade não foram lidas do SAP.")
             self._erro("Folhas do lote", erro)
             return
         self.folhas = folhas
         self._preencher()
+        self._marcarFolhasDaPreselecao(loteId)
 
     def _preencher(self):
         self.tabela.blockSignals(True)
@@ -368,6 +397,102 @@ class AbaProdutosSap(QtWidgets.QWidget):
         self.marcarTodas.blockSignals(True)
         self.marcarTodas.setChecked(todasMarcadas)
         self.marcarTodas.blockSignals(False)
+
+    # Pré-seleção pelo SAP Operador (2.6.0) --------------------------------------------
+
+    def preselecionar(self, lote, folhas):
+        """Projeto, lote e folhas da atividade de Edição do SAP Operador, já conferidos
+        por `integracao.conferir`: `lote` = {id, nome, projeto} e `folhas` =
+        [{uuid_versao, mi, inom, nome}]. Relê projetos e lotes com a sessão em uso
+        (a do Operador, que pode ser de outro servidor que a lista aberta), escolhe o
+        projeto e o lote e, quando a lista do lote chega, marca as folhas da UT e
+        desmarca as outras. Não exporta."""
+        self._preselecao = {
+            "lote_id": lote["id"],
+            "nome": lote.get("nome") or "{0}".format(lote["id"]),
+            "uuids": [f["uuid_versao"] for f in folhas],
+            "rotulos": {f["uuid_versao"]: produtos.rotuloDaFolha(f) for f in folhas},
+        }
+        self.busca.clear()
+        self._mostrarSessao()
+        self._dizerAtividade(
+            "Atividade de Edição do SAP Operador: lendo o lote {0} e as {1} folha(s) da unidade de "
+            "trabalho.".format(self._preselecao["nome"], len(folhas))
+        )
+        self.carregarProjetos()
+
+    def _dizerAtividade(self, texto):
+        self.situacaoAtividade.setText(texto)
+        self.situacaoAtividade.setVisible(bool(texto))
+
+    def _escolherLoteDaPreselecao(self):
+        """Com projetos e lotes lidos, escolhe o projeto e o lote da atividade; a troca
+        do lote pede a lista de folhas (`_loteMudou`)."""
+        pre = self._preselecao
+        if pre is None:
+            return
+        lote = next((l for l in self.lotes if str(l.get("id")) == str(pre["lote_id"])), None)
+        indiceProjeto = -1
+        if lote is not None:
+            for indice in range(self.comboProjeto.count()):
+                projeto = self.comboProjeto.itemData(indice)
+                if projeto is not None and projeto.get("nome") == lote.get("projeto"):
+                    indiceProjeto = indice
+                    break
+        if indiceProjeto < 0:
+            self._preselecao = None
+            self._dizerAtividade(
+                "O lote {0} da atividade não está na lista de lotes do SAP para este usuário: escolha o "
+                "projeto e o lote à mão.".format(pre["nome"])
+            )
+            return
+        self.comboProjeto.blockSignals(True)
+        self.comboProjeto.setCurrentIndex(indiceProjeto)
+        self.comboProjeto.blockSignals(False)
+        self._projetoMudou()
+        indiceLote = next(
+            (
+                i
+                for i in range(self.comboLote.count())
+                if self.comboLote.itemData(i) is not None
+                and str(self.comboLote.itemData(i).get("id")) == str(pre["lote_id"])
+            ),
+            -1,
+        )
+        self.comboLote.blockSignals(True)
+        self.comboLote.setCurrentIndex(indiceLote)
+        self.comboLote.blockSignals(False)
+        self._loteMudou()
+
+    def _marcarFolhasDaPreselecao(self, loteId):
+        """Marca as folhas da UT na lista do lote que chegou e diz o que ficou de fora."""
+        pre = self._preselecao
+        if pre is None or str(pre["lote_id"]) != str(loteId):
+            return
+        self._preselecao = None
+        uuids = set(pre["uuids"])
+        achadas = set()
+        self.tabela.blockSignals(True)
+        for linha in range(self.tabela.rowCount()):
+            item = self.tabela.item(linha, COL_MI)
+            indice = item.data(PAPEL_FOLHA)
+            folha = self.folhas[indice] if isinstance(indice, int) and 0 <= indice < len(self.folhas) else {}
+            uuid = folha.get("uuid_versao")
+            marcar = uuid in uuids
+            item.setCheckState(QtCore.Qt.CheckState.Checked if marcar else QtCore.Qt.CheckState.Unchecked)
+            if marcar:
+                achadas.add(uuid)
+        self.tabela.blockSignals(False)
+        self._contar()
+        texto = (
+            "Atividade de Edição do SAP Operador: {0} folha(s) da unidade de trabalho marcada(s) no lote {1}. "
+            "Escolha a pasta de saída e confirme em \"Gerar cartas\"; a folha que a UT cobre sai do clone "
+            "da atividade, a outra, da base.".format(len(achadas), pre["nome"])
+        )
+        fora = [pre["rotulos"].get(u, u) for u in pre["uuids"] if u not in achadas]
+        if fora:
+            texto += " Fora da lista do lote, sem carta: {0}.".format("; ".join(fora))
+        self._dizerAtividade(texto)
 
     def folhasMarcadas(self):
         """As folhas marcadas (os dicts da rota de folhas), na ordem da lista."""

@@ -1,5 +1,18 @@
 # CHANGELOG
 
+## 2.6.0
+
+Novas funcionalidades:
+- Entrada do SAP Operador (decisão do chefe da DGEO de 2026-12-07, "Botão na atividade"): na atividade de Edição em execução, o painel do SAP Operador 4.6.0 ganha "Gerar carta" e "Ferramentas de edição", que chamam este plugin instalado, com a sessão do Operador. A Ferramentas continua plugin separado, e o Operador nunca a importa: lê o contrato pelo objeto do plugin no QGIS (`INTEGRACAO_SAP_OPERADOR = 1`, `abrirCartaDaAtividade(sessao, lote, folhas, parent=None)` e `mostrarFerramentasDeEdicao(parent=None)`, que devolvem `{ok, mensagem, avisado}`; contrato em `modules/sap/integracao.py`).
+- "Gerar carta" abre o diálogo "Exportar produtos" na aba "Produtos do SAP 3.0" com a sessão do Operador (o token é lido dele a cada pedido, e o 401 refaz o login dele), relê projetos e lotes, escolhe o projeto e o lote da atividade e marca as folhas da unidade de trabalho (as do `metadado_edicao` do pacote, pelo `uuid_versao`), desmarcando as outras. Nada se exporta sem o operador escolher a pasta de saída e confirmar em "Gerar cartas". A aba diz quantas folhas marcou e lista a folha da atividade que não está na lista do lote; lote fora da lista de lotes do usuário deixa a escolha à mão, com o motivo. A folha que a UT cobre sai do clone da atividade; a outra, da base, como na 2.5.0.
+- "Ferramentas de edição" mostra a barra do plugin, expandida, sem ativar ferramenta nem rodar rotina, e diz na barra de mensagens quantas camadas `edicao_` o projeto tem (sem nenhuma, pede "Carregar Camadas" antes).
+
+Mudança de comportamento (modo SAP 3.0):
+- A sessão do SAP Operador sem conexão no provedor `dsgversioning` (o Operador ainda não abriu camada da atividade), ou com a conexão de um login anterior deste plugin, passa a registrar a conexão com o token e o novo login do Operador. Antes a carta caía em "Sem conexão com o versionamento do SAP". A conexão que o próprio Operador registrou continua intocada.
+
+Correção de bug (modo banco):
+- A Carta Ortoimagem sobre um banco EDGV Topo 2.0 era recusada ("O tipo de produto em exportação não corresponde ao produto com a modelagem de banco de dados adequada"): a 2.5.1 trocou a conferência só no modo SAP, e o modo banco seguia exigindo "orto" no `edgvversion` do banco. Agora os dois modos aceitam a carta ortoimagem só sobre a Topo 2.0 (`validateProductTypeAgainstDatabaseMetadata`, com o teste `ferramentas_edicao_cli/tests/test_modo_banco_orto.py`).
+
 ## 2.5.3
 
 O mesmo conserto da 2.3.20 da branch qgis4 (o defineBuildingRotation.py é igual nas duas).

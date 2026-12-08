@@ -208,6 +208,44 @@ def side_labels(item,item_sides):
     return {'mine':'Minha edição','theirs':edition_label(item.get(other+'_meta')),'base':'Original'}
 
 
+# "Ficar com as duas" (contrato do versionamento no SAP 3.0, seção 14): o serviço
+# diz qual lado ganha o identificador novo, em ours/theirs da sessão. Por regra
+# é o `theirs`; é o `ours` quando o `theirs` está fora da seleção do repositório
+# de destino (decisão do chefe de 2026-12-06). Na tela, o lado é o do operador.
+
+def both_renumbered(item,item_sides):
+    """'mine' ou 'theirs' (do operador): o lado que "ficar com as duas" renumera,
+    pelo `both_renumbers` do item; sem a chave (serviço anterior à capacidade
+    `resolve_both_side`), o `theirs` da sessão, o único que ele renumerava. None
+    quando o item diz que nenhum (ficar com as duas não se aplica)."""
+    side=item.get('both_renumbers') if 'both_renumbers' in item else 'theirs'
+    if side not in ('ours','theirs'): return None
+    return 'mine' if side==item_sides[0] else 'theirs'
+
+
+def both_text(item,item_sides):
+    """O texto do painel da inclusão concorrente, com o lado que ganha identificador novo."""
+    head='As duas edições incluíram uma feição nova com a mesma identidade. Fique com uma, com a outra, ou com as duas'
+    renumbered=both_renumbered(item,item_sides)
+    if renumbered=='mine':
+        return head+': a sua ganha identificador novo, e a outra fica com esta identidade.'
+    if renumbered=='theirs':
+        return head+': a outra ganha identificador novo, e a sua fica com esta identidade.'
+    return head+' (uma delas ganha identificador novo).'
+
+
+def renumbered_text(renumbered,item_sides,feature_id=None):
+    """O que a resposta do "ficar com as duas" fez (`renumbered: {from, to, side}`), ou ''."""
+    if not isinstance(renumbered,dict) or not renumbered.get('to'): return ''
+    original=str(renumbered.get('from') or feature_id)
+    side=renumbered.get('side')
+    if side in ('ours','theirs'):
+        mine=side==item_sides[0]
+        return (' A {0} entrou com o identificador novo {1}, e a {2} ficou com {3}.'.format(
+            'sua edição' if mine else 'outra edição',renumbered['to'],'outra' if mine else 'sua',original))
+    return ' A feição '+original+' entrou também com o identificador novo '+str(renumbered['to'])+'.'
+
+
 # Descarte da edição do outro ------------------------------------------------------------
 
 def _names(*states):

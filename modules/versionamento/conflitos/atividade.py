@@ -45,10 +45,10 @@ def divergence_count(answer):
 
 
 def divergence_text(answer):
-    """"o bloco mudou N feições na sua área desde a sua última atualização", ou '' sem mudança."""
+    """"o lote mudou N feições na sua área desde a sua última atualização", ou '' sem mudança."""
     count=divergence_count(answer)
     if count<=0: return ''
-    return 'O bloco mudou '+plural(count,'feição','feições')+' na sua área desde a sua última atualização.'
+    return 'O lote mudou '+plural(count,'feição','feições')+' na sua área desde a sua última atualização.'
 
 
 def kind_label(key):
@@ -71,7 +71,7 @@ def preview_rows(mapping,label=str):
 class PreviewDialog(QDialog):
     """"Prévia de conflitos" antes de finalizar: o ensaio do merge no servidor, sem sessão.
 
-    `choice` sai 'update' ("Atualizar com o bloco antes"), 'finish' ("Finalizar
+    `choice` sai 'update' ("Atualizar com o lote antes"), 'finish' ("Finalizar
     assim mesmo") ou None (cancelar)."""
     def __init__(self,parent,answer):
         super().__init__(parent)
@@ -80,7 +80,7 @@ class PreviewDialog(QDialog):
         self.setWindowTitle('Prévia de conflitos'); self.setObjectName('dsgConflictPreview'); self.resize(560,420)
         layout=QVBoxLayout(self)
         intro=QLabel('Se você finalizar agora, virão '+plural(conflicts,'conflito','conflitos')+' em '+
-                     plural(features,'feição','feições')+' com o que já foi integrado no bloco. Atualizar com o bloco antes '
+                     plural(features,'feição','feições')+' com o que já foi integrado no lote. Atualizar com o lote antes '
                      'traz essas mudanças para a sua atividade, onde você decide cada uma com o mapa da atividade; '
                      'finalizar assim mesmo abre os conflitos na integração.')
         intro.setWordWrap(True); intro.setObjectName('previewSummary'); layout.addWidget(intro)
@@ -89,7 +89,7 @@ class PreviewDialog(QDialog):
         layout.addWidget(QLabel('Por tipo')); layout.addWidget(self.kinds)
         layout.addWidget(QLabel('Por classe')); layout.addWidget(self.classes)
         row=QHBoxLayout(); layout.addLayout(row); row.addStretch(1)
-        for name,text,choice in (('previewUpdate','Atualizar com o bloco antes','update'),
+        for name,text,choice in (('previewUpdate','Atualizar com o lote antes','update'),
                                  ('previewFinish','Finalizar assim mesmo','finish'),('previewCancel','Cancelar',None)):
             button=QPushButton(text); button.setObjectName(name); button.setAutoDefault(False)
             button.clicked.connect(lambda _=False,choice=choice:self.choose(choice)); row.addWidget(button)
@@ -126,7 +126,7 @@ def conflict_preview_decision(fetch,parent=None,dialog_class=PreviewDialog):
 
 
 class DivergenceWatch:
-    """Pede a divergência do clone com o bloco ao abrir e depois de salvar, sem relógio fixo.
+    """Pede a divergência do clone com o lote ao abrir e depois de salvar, sem relógio fixo.
 
     `fetch()` lê a rota; `notify(resposta)` mostra. `request()` agenda um pedido
     depois de `debounce_ms` (pedidos no intervalo viram um), respeitando
@@ -151,10 +151,10 @@ class DivergenceWatch:
         except Exception as error:
             if missing_route(error):
                 self.unsupported=True
-                QgsMessageLog.logMessage('O SAP não oferece a divergência com o bloco ('+str(error)+'): o aviso fica desligado.',
+                QgsMessageLog.logMessage('O SAP não oferece a divergência com o lote ('+str(error)+'): o aviso fica desligado.',
                                          LOG_TAG,Qgis.MessageLevel.Info)
             else:
-                QgsMessageLog.logMessage('Divergência com o bloco não lida: '+str(error),LOG_TAG,Qgis.MessageLevel.Warning)
+                QgsMessageLog.logMessage('Divergência com o lote não lida: '+str(error),LOG_TAG,Qgis.MessageLevel.Warning)
             return None
         self.answer=answer
         try: self.notify(answer)

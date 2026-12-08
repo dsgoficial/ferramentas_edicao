@@ -1045,7 +1045,11 @@ class MapBuildController(MapBuildControllerUtils):
         if jsonData["tipo_produto"] == "Carta Ortoimagem SARP":
             return True
         version = abstractDb.getDatabaseVersion()
-        if "orto" in jsonData["tipo_produto"].lower() and "orto" not in version.lower():
+        # Desde 2026-12-07 a carta ortoimagem é editada num banco EDGV Topo 2.0,
+        # o mesmo modelo da topográfica (a EDGV Orto 3.0 deixou de existir), como
+        # no modo SAP (`modules/sap/fonte.py`): o `edgvversion` do banco diz
+        # "EDGV Topo 2.0", e a carta ortoimagem sobre outra modelagem é recusada.
+        if "orto" in jsonData["tipo_produto"].lower() and "topo" not in str(version or "").lower():
             return False
         return True
 
