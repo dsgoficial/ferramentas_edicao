@@ -22,7 +22,6 @@ from qgis.core import (
     Qgis,
     QgsCoordinateReferenceSystem,
     QgsCoordinateTransform,
-    QgsCoordinateTransformContext,
     QgsDistanceArea,
     QgsFeatureRequest,
     QgsGeometry,
@@ -36,6 +35,7 @@ from qgis.core import (
 from qgis import core
 
 from ...Help.algorithmHelpCreator import HTMLHelpCreator as help
+from ..utmEpsg import cartaUtmEpsg
 
 
 class DefineBuildingRotation(QgsProcessingAlgorithm):
@@ -156,15 +156,15 @@ class DefineBuildingRotation(QgsProcessingAlgorithm):
         # localMetricFrame e getNearestGeometry): o fator fixo de grau do
         # EPSG:3857 (111.319 m), medido em grau euclidiano, encurtava a
         # tolerância leste-oeste para cerca de 50 m x cos(latitude), 42,0 m a -33.
+        # Em CRS geográfico o ângulo também não sai do plano lat/long: a carta
+        # é desenhada no UTM do fuso e o estilo gira o símbolo pelo simb_rot a
+        # partir do norte da quadrícula; o ângulo sai no UTM da carta (ver
+        # cartaTransform). Em CRS projetado nada muda.
         self.ellipsoidMeasure = None
+        self.buildingsCrs = buildingsLyr.crs()
+        self.transformContext = context.transformContext()
+        self.cartaTransforms = {}
         if buildingsLyr.crs().isGeographic():
-            d = QgsDistanceArea()
-            d.setSourceCrs(
-                QgsCoordinateReferenceSystem("EPSG:3857"),
-                QgsCoordinateTransformContext(),
-            )
-            # abaixo de 1 mm a edificação está sobre a referência
-            onLine = d.convertLengthMeasurement(0.001, Qgis.DistanceUnit.Degrees)
             self.ellipsoidMeasure = QgsDistanceArea()
             self.ellipsoidMeasure.setSourceCrs(
                 buildingsLyr.crs(), context.transformContext()
@@ -173,8 +173,9 @@ class DefineBuildingRotation(QgsProcessingAlgorithm):
                 buildingsLyr.crs().ellipsoidAcronym()
             ):
                 self.ellipsoidMeasure.setEllipsoid("GRS80")
-        else:
-            onLine = 0.001
+        # abaixo de 1 mm a edificação está sobre a referência (em metros: no
+        # CRS projetado da camada ou no UTM da carta)
+        onLine = 0.001
         distance = toleranceMeters
 
         # Ordem = PRIORIDADE cartográfica: a edificação orienta-se à rodovia
@@ -229,6 +230,15 @@ class DefineBuildingRotation(QgsProcessingAlgorithm):
             if nearestGeometry is None:
                 nNoReference += 1
                 continue
+            if self.ellipsoidMeasure is not None:
+                # banco geográfico: o ângulo no UTM da carta
+                toCarta = self.cartaTransform(vertex.x(), vertex.y())
+                nearestGeometry = QgsGeometry(nearestGeometry)
+                nearestGeometry.transform(toCarta)
+                pointCarta = toCarta.transform(
+                    core.QgsPointXY(vertex.x(), vertex.y())
+                )
+                point = core.QgsPoint(pointCarta.x(), pointCarta.y())
             angle = self.rotationAngle(nearestGeometry, point, onLine)
             if angle is None:
                 nNoReference += 1
@@ -249,10 +259,27 @@ class DefineBuildingRotation(QgsProcessingAlgorithm):
         )
         return {self.ROTATED: len(rotations), self.NO_REFERENCE: nNoReference}
 
+    def cartaTransform(self, lon, lat):
+        """Transformação do CRS geográfico da camada para o UTM SIRGAS 2000
+        em que a carta da edificação é desenhada: o fuso e o hemisfério da
+        longitude e da latitude, pela mesma tabela do getEpsg da exportação
+        (modules/utmEpsg.py). Uma por EPSG, guardada."""
+        epsg = cartaUtmEpsg(lon, lat)
+        if epsg not in self.cartaTransforms:
+            self.cartaTransforms[epsg] = QgsCoordinateTransform(
+                self.buildingsCrs,
+                QgsCoordinateReferenceSystem(f"EPSG:{epsg}"),
+                self.transformContext,
+            )
+        return self.cartaTransforms[epsg]
+
     def rotationAngle(self, geometry, point, onLine):
-        """Azimute, no plano do CRS da camada, do ponto da referência mais
-        próximo até a edificação, em (0, 360]: a normal da referência apontando
-        para o lado da edificação.
+        """Azimute do ponto da referência mais próximo até a edificação, em
+        (0, 360]: a normal da referência apontando para o lado da edificação.
+        É o simb_rot: o estilo da carta gira o símbolo por ele, em graus no
+        sentido horário a partir do norte do mapa. O plano é o do CRS da
+        camada quando ele é projetado, e o UTM da carta quando a camada é
+        geográfica (o chamador transforma a geometria e o ponto antes).
 
         O ponto mais próximo sai do closestSegmentWithContext com épsilon 0. O
         QgsGeometryUtils.closestPoint, usado antes, chama o closestSegment com o

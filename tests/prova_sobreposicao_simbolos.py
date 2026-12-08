@@ -20,14 +20,18 @@ Casos no CRS projetado:
 - p_excecao_projetada: via e drenagem paralelas a 2 m, par da lista de exceções. Zero
   flags (a referência do caso g).
 
-Casos em coordenadas geográficas (EPSG:4674, perto de Brasília; o algoritmo reprojeta para
-o EPSG:3857):
+Casos em coordenadas geográficas (EPSG:4674; o algoritmo reprojeta para o UTM da carta):
 - g_geo_excecao: o mesmo par de exceção do p. Zero flags.
 - h_geo_sem_excecao: edificação e elemento de infraestrutura a 30 m. Uma flag, com o
   nome das camadas de origem em camada_1 e camada_2.
 - i_geo_estilo: a edificação com marcador de 4 mm (100 m na escala) e o elemento de
   infraestrutura a 60 m. Uma flag: o quadrado de 100 m da edificação alcança o outro.
-- O aviso de reprojeção sai uma vez por rodada nos casos geográficos.
+- r_geo_45m_menos2, r_geo_45m_menos15_8 e r_geo_45m_menos33: edificação e elemento de
+  infraestrutura a 45 m no terreno, leste-oeste, a -2, -15,8 e -33. Uma flag em cada: os
+  quadrados de 50 m se sobrepõem 5 m na carta.
+- O aviso de reprojeção sai uma vez por rodada nos casos geográficos, e as flags saem no
+  UTM SIRGAS 2000 da carta (o fuso da moldura): EPSG:31983 perto de Brasília, 31982 nos
+  outros.
 
 Casos de id (EPSG:31982):
 - j_id_inteiro: id inteiro, 1 e 2. Uma flag, de id "1_2".
@@ -59,6 +63,10 @@ Como reprova o código antigo:
   já visto comparava o id de camadas diferentes (k e l perdiam flag mesmo com o str()).
   q: o getBufferedLayerWithAttributes devolvia None no cancelamento e o polygonLayer
   chamava o updateGeometries com None (AttributeError).
+- qgis4 até 2.3.21 (530ca02d) e sap3 até 2.6.0 (6a5c1462): o banco geográfico era
+  medido no EPSG:3857, cuja unidade vale sec(latitude) metros de projeção por metro de
+  terreno (1,19 a -33). A 45 m no terreno, os marcadores ficavam a 53,7 unidades a -33 e
+  não davam flag (r_geo_45m_menos33); as flags saíam no EPSG:3857, não no UTM (g, h, i e r).
 
 Uso (Windows, QGIS 4):
     "<QGIS>\\bin\\python-qgis.bat" tests\\prova_sobreposicao_simbolos.py <saida.json> [--plugin-pai <pasta que contém ferramentas_edicao>] [--plugins-perfil <pasta que contém DsgTools>]
@@ -91,10 +99,14 @@ ARGS = parser.parse_args()
 
 from qgis.core import (  # noqa: E402
     QgsApplication,
+    QgsCoordinateReferenceSystem,
+    QgsCoordinateTransformContext,
+    QgsDistanceArea,
     QgsFeature,
     QgsField,
     QgsGeometry,
     QgsMarkerSymbol,
+    QgsPointXY,
     QgsProcessingContext,
     QgsProcessingFeedback,
     QgsProject,
@@ -118,11 +130,23 @@ ALG = "ferramentasedicao:verifysymboloverlap"
 CRS = "EPSG:31982"
 X0, Y0 = 500000.0, 7500000.0  # canto inferior esquerdo da moldura
 LADO = 1000.0
-# Caso geográfico: canto inferior esquerdo da moldura perto de Brasília, e o metro em grau
+# Caso geográfico: canto inferior esquerdo da moldura (perto de Brasília, salvo nos casos
+# r_*, que trocam a ORIGEM), e o metro em grau medido no elipsoide na latitude da origem
 GEO = "EPSG:4674"
 LON0, LAT0 = -47.9, -15.8
-M_LON = 1.0 / (111320.0 * math.cos(math.radians(LAT0)))
-M_LAT = 1.0 / 110574.0
+ORIGEM = [LON0, LAT0]
+medidor = QgsDistanceArea()
+medidor.setSourceCrs(QgsCoordinateReferenceSystem(GEO), QgsCoordinateTransformContext())
+medidor.setEllipsoid("GRS80")
+
+
+def metroEmGrau():
+    lon, lat = ORIGEM
+    passo = 1e-3
+    kx = medidor.measureLine(QgsPointXY(lon, lat), QgsPointXY(lon + passo, lat)) / passo
+    ky = medidor.measureLine(QgsPointXY(lon, lat), QgsPointXY(lon, lat + passo)) / passo
+    return 1.0 / kx, 1.0 / ky
+
 AVISO = "Algumas camadas estavam em coordenadas geográficas"
 
 log = {"plugin": None, "casos": {}, "erros": []}
@@ -147,7 +171,8 @@ class Feedback(QgsProcessingFeedback):
 def xy(crs, dx, dy):
     """Ponto a dx, dy metros do canto inferior esquerdo da moldura, no CRS do caso."""
     if crs == GEO:
-        return LON0 + dx * M_LON, LAT0 + dy * M_LAT
+        mLon, mLat = metroEmGrau()
+        return ORIGEM[0] + dx * mLon, ORIGEM[1] + dy * mLat
     return X0 + dx, Y0 + dy
 
 
@@ -209,7 +234,7 @@ def pontos(crs, lista, ids=None):
 
 
 def rodar(nome, feicoes, esperado, molduraVazia=False, crs=CRS, tipoId="uuid", estilo=None,
-          camadasEsperadas=None, idsEsperados=None, semCamadas=False):
+          camadasEsperadas=None, idsEsperados=None, semCamadas=False, crsSaida=None):
     """Monta o projeto como o banco de edição carregado: as 26 camadas que o algoritmo
     lê, com os nomes dos defaults, vazias menos as de `feicoes` (nome da camada -> lista
     de (wkt, id)). `estilo` (nome da camada -> tamanho do marcador em mm) troca o
@@ -261,6 +286,7 @@ def rodar(nome, feicoes, esperado, molduraVazia=False, crs=CRS, tipoId="uuid", e
         else:
             flags = list(saida.getFeatures())
             caso["flags"] = len(flags)
+            caso["crs_saida"] = saida.crs().authid()
             caso["detalhe"] = [
                 {"id": f["id"],
                  "camadas": sorted([str(f["camada_1"]), str(f["camada_2"])]),
@@ -279,6 +305,8 @@ def rodar(nome, feicoes, esperado, molduraVazia=False, crs=CRS, tipoId="uuid", e
     if crs == GEO:
         caso["avisos_reprojecao"] = fb.avisos
         conferencias["aviso_uma_vez"] = fb.avisos == 1
+    if crsSaida is not None:
+        conferencias["crs_saida"] = caso.get("crs_saida") == crsSaida
     if camadasEsperadas is not None:
         obtidas = [d["camadas"] for d in caso.get("detalhe", [])]
         conferencias["camadas"] = bool(obtidas) and all(c == sorted(camadasEsperadas) for c in obtidas)
@@ -295,7 +323,8 @@ def rodar(nome, feicoes, esperado, molduraVazia=False, crs=CRS, tipoId="uuid", e
     detalhe = [(d["id"], d["camadas"]) for d in caso.get("detalhe", [])]
     print(("OK    " if caso["ok"] else "FALHA ") + f"{nome}: esperado {esperado} flag(s), "
           f"obtido {caso['flags']} ({caso['resultado']})"
-          + (f" | falhou em {falhas}; avisos {caso.get('avisos_reprojecao')}; flags {detalhe}" if falhas else "")
+          + (f" | falhou em {falhas}; avisos {caso.get('avisos_reprojecao')}; crs {caso.get('crs_saida')}; "
+             f"flags {detalhe}" if falhas else "")
           + ("" if not caso["erros_do_algoritmo"] else " | " + " ; ".join(caso["erros_do_algoritmo"])))
     return caso
 
@@ -366,11 +395,20 @@ def principal():
                 DREN: [(linha(crs, 100, 502, 900, 502), None)]}
 
     rodar("p_excecao_projetada", viaDren(CRS), 0)
-    rodar("g_geo_excecao", viaDren(GEO), 0, crs=GEO)
+    rodar("g_geo_excecao", viaDren(GEO), 0, crs=GEO, crsSaida="EPSG:31983")
     rodar("h_geo_sem_excecao", par(GEO, meio, (meio[0] + 30, meio[1])), 1, crs=GEO,
-          camadasEsperadas=[EDIF, INFRA])
+          camadasEsperadas=[EDIF, INFRA], crsSaida="EPSG:31983")
     rodar("i_geo_estilo", par(GEO, meio, (meio[0] + 60, meio[1])), 1, crs=GEO, estilo={EDIF: 4},
-          camadasEsperadas=[EDIF, INFRA])
+          camadasEsperadas=[EDIF, INFRA], crsSaida="EPSG:31983")
+    # Dois marcadores de 2 mm (50 m) a 45 m no terreno, leste-oeste: 5 m x 50 m = 250 m2
+    # sobrepostos na carta, em três latitudes
+    for nome, origem, utm in (("r_geo_45m_menos2", (-51.0, -2.0), "EPSG:31982"),
+                              ("r_geo_45m_menos15_8", (-47.9, -15.8), "EPSG:31983"),
+                              ("r_geo_45m_menos33", (-53.0, -33.0), "EPSG:31982")):
+        ORIGEM[:] = origem
+        rodar(nome, par(GEO, meio, (meio[0] + 45, meio[1])), 1, crs=GEO,
+              camadasEsperadas=[EDIF, INFRA], crsSaida=utm)
+    ORIGEM[:] = [LON0, LAT0]
 
     rodar("j_id_inteiro", par(CRS, meio, (meio[0] + 30, meio[1]), ids=(1, 2)), 1, tipoId="int",
           idsEsperados=["1_2"])

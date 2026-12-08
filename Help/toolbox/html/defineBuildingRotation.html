@@ -12,7 +12,8 @@
     <hr />
     <h2 class="western">Descrição</h2>
     <h4 class="western" align="center" style="border: none; padding: 0cm">
-        O algoritmo define a rotação da simbologia das edificações pontuais orientando-as à feição de referência mais próxima, respeitando a ordem de prioridade: rodovia, ferrovia, drenagem, massa d'água e área edificada. A tolerância é em metros no terreno (default 50 m). Pontos sem referência na tolerância são contados no resultado. </h4>
+        O algoritmo define a rotação da simbologia das edificações pontuais orientando-as à feição de referência mais próxima, respeitando a ordem de prioridade: rodovia, ferrovia, drenagem, massa d'água e área edificada. A tolerância é em metros no terreno (default 50 m), também no banco em coordenadas geográficas, onde a distância é medida no elipsoide. Pontos sem referência na tolerância são contados no resultado.<br /><br />
+        O valor gravado no atributo de rotação é o azimute, em graus no sentido horário a partir do norte do mapa, do ponto da referência mais próximo até a edificação (a perpendicular à referência apontando para o lado da edificação), em (0, 360]. É o ângulo com que o estilo da carta gira o símbolo. Ele é medido no plano em que a carta é desenhada: no banco em coordenadas geográficas, o UTM SIRGAS 2000 do fuso da edificação (o mesmo fuso do INOM da folha, que a exportação usa); no banco projetado, o próprio sistema da camada. </h4>
     <hr />
     <h2>Parâmetros</h2>
     <p>
@@ -25,7 +26,7 @@
         <span style="margin-bottom: 10px;">
             &#8226; Tolerância da distância &rarr; Indicar a distância a ser considerada no buffer em relação às camadas da vizinhança.
         </span>
-        <span style="color:#ff0000; font-weight: bold;"><u>Atenção</u>: A depender do sistema de referência utilizado, será necessário a indicação da tolerância em graus, para um sistema geográfico, ou em metros, no caso de um sistema projetado.
+        <span style="color:#ff0000; font-weight: bold;"><u>Atenção</u>: A tolerância é sempre em metros no terreno, qualquer que seja o sistema de referência da camada.
         </span>
         <span style="margin-bottom: 10px;">
             &#8226; Rodovias &rarr; Indicar a camada que contém as vias de deslocamento.
@@ -54,7 +55,7 @@
             &#8226; Selecionar o atributo de rotação da camada &rarr; simb_rot
         </span>
         <span style="margin-bottom: 10px;">
-            &#8226; Tolerância da distância &rarr; 0,0001
+            &#8226; Tolerância da distância &rarr; 50
         </span>
         <span style="margin-bottom: 10px;">
             &#8226; Rodovias &rarr; infra_via_deslocamento_l

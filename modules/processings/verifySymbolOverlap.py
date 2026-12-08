@@ -45,12 +45,14 @@ from qgis.core import (
     QgsFontMarkerSymbolLayer,
     QgsMarkerLineSymbolLayer,
     QgsCoordinateReferenceSystem,
+    QgsCoordinateTransform,
     NULL,
 )
 from DsgTools.core.DSGToolsProcessingAlgs.algRunner import AlgRunner
 from qgis.PyQt.QtCore import QCoreApplication, QMetaType
 
 from ...Help.algorithmHelpCreator import HTMLHelpCreator as help
+from ..utmEpsg import cartaUtmEpsg
 
 
 class VerifySymbolOverlap(QgsProcessingAlgorithm):
@@ -530,6 +532,16 @@ class VerifySymbolOverlap(QgsProcessingAlgorithm):
         # cópia reprojetada); a lista de exceções e os pares saem deste mapa
         processedLayer = {}
 
+        # Banco geográfico: mede no UTM SIRGAS 2000 em que a carta é desenhada
+        # (o fuso da moldura, pela tabela do getEpsg da exportação). O EPSG:3857
+        # usado antes tem a unidade esticada por sec(latitude) (1,19 a -33), e
+        # dois símbolos que se sobrepõem na carta ficavam separados no 3857.
+        cartaCrs = None
+        if any(lyr is not None and lyr.crs().isGeographic() for lyr in layerVars):
+            cartaCrs = self.cartaCrs(
+                frameLyrPre, [lyr for lyr in layerVars if lyr is not None], context
+            )
+
         for layer in layerVars:
             if layer is not None:
                 # Set output_crs on first valid layer if not already set
@@ -540,10 +552,7 @@ class VerifySymbolOverlap(QgsProcessingAlgorithm):
                     projected_layer = processedLayer[layer]
                 elif layer.crs().isGeographic():
                     geographic_layers_exist = True
-                    # Reproject to Web Mercator (EPSG:3857)
-                    projected_layer = self.reprojectLayer(
-                        layer, QgsCoordinateReferenceSystem("EPSG:3857"), context
-                    )
+                    projected_layer = self.reprojectLayer(layer, cartaCrs, context)
                     # a cópia reprojetada sai como "output" e com o estilo
                     # padrão: o nome (nome_camada da flag e regras por camada) e
                     # o estilo (tamanho do símbolo) vêm da camada de entrada
@@ -556,16 +565,15 @@ class VerifySymbolOverlap(QgsProcessingAlgorithm):
                 projected_layers.append(projected_layer)
                 allLayers.append(projected_layer)
 
-        # If any layer was geographic, use EPSG:3857 for output
+        # Com camada geográfica, as flags saem no UTM da carta, onde a área
+        # mínima e a sobreposição foram medidas
         if geographic_layers_exist:
-            output_crs = QgsCoordinateReferenceSystem("EPSG:3857")
+            output_crs = cartaCrs
 
         # Reproject frame layer if it exists
         if frameLyrPre:
-            if frameLyrPre.crs().isGeographic():
-                frameLyr = self.reprojectLayer(
-                    frameLyrPre, QgsCoordinateReferenceSystem("EPSG:3857"), context
-                )
+            if frameLyrPre.crs().isGeographic() and cartaCrs is not None:
+                frameLyr = self.reprojectLayer(frameLyrPre, cartaCrs, context)
             else:
                 frameLyr = frameLyrPre
         else:
@@ -594,8 +602,9 @@ class VerifySymbolOverlap(QgsProcessingAlgorithm):
             feedback.pushInfo(
                 self.tr(
                     "Algumas camadas estavam em coordenadas geográficas. "
-                    "Todas foram reprojetadas para EPSG:3857 (Web Mercator) para processamento."
-                )
+                    "Todas foram reprojetadas para o UTM da carta ({0}) para "
+                    "processamento, e as flags saem nele."
+                ).format(cartaCrs.authid())
             )
 
         # Exceções sobre as camadas PROCESSADAS (as reprojetadas, quando a
@@ -1221,6 +1230,32 @@ class VerifySymbolOverlap(QgsProcessingAlgorithm):
         return {
             feat for feat in featsToKeep if feat.geometry().intersects(dissolved_geom)
         }
+
+    def cartaCrs(self, frameLyr, layers, context) -> QgsCoordinateReferenceSystem:
+        """UTM SIRGAS 2000 em que a carta é desenhada: o fuso e o hemisfério do
+        centro da moldura (ou, sem moldura com feição, do centro das camadas
+        com feição), pela mesma tabela do getEpsg da exportação, que tira o
+        EPSG do INOM da folha (modules/utmEpsg.py)."""
+        geographic = QgsCoordinateReferenceSystem("EPSG:4674")
+        frameHasFeatures = frameLyr is not None and frameLyr.featureCount() > 0
+        sources = [frameLyr] if frameHasFeatures else layers
+        extent = None
+        for lyr in sources:
+            lyrExtent = lyr.extent()
+            if lyrExtent.isNull() or lyrExtent.isEmpty() or lyr.featureCount() == 0:
+                continue
+            if lyr.crs() != geographic:
+                lyrExtent = QgsCoordinateTransform(
+                    lyr.crs(), geographic, context.transformContext()
+                ).transformBoundingBox(lyrExtent)
+            if extent is None:
+                extent = QgsRectangle(lyrExtent)
+            else:
+                extent.combineExtentWith(lyrExtent)
+        center = extent.center() if extent is not None else QgsPointXY(0, 0)
+        return QgsCoordinateReferenceSystem(
+            f"EPSG:{cartaUtmEpsg(center.x(), center.y())}"
+        )
 
     def reprojectLayer(self, inputLayer, targetCrs, context, feedback=None):
         """

@@ -1,5 +1,20 @@
 # CHANGELOG
 
+## 2.3.22
+
+Mudança de convenção, por decisão do chefe da DGEO em 2026-12-08 ("Definir rotação de edificações", definebuildingrotation), banco em coordenadas geográficas:
+- O simb_rot era o azimute no plano lat/long, onde o leste-oeste encolhe pelo cosseno da latitude, e a carta é desenhada no UTM SIRGAS 2000 do fuso da folha: o símbolo da edificação saía torto na carta em até 0,3 grau a -2, 1,7 grau a -15,8 e 6,4 grau a -33 (na borda do fuso), zero só nas vias norte-sul e leste-oeste no meridiano central. O ângulo passa a ser medido nesse UTM, com o fuso e o hemisfério da longitude e da latitude da edificação, pela mesma tabela do getEpsg que a exportação aplica ao INOM (a folha de 1:1.000.000 tem os 6 graus do fuso e começa no equador, então a edificação cai no fuso do INOM da sua folha). Rodar o algoritmo de novo regrava o simb_rot das edificações do banco geográfico; no banco projetado nada muda.
+- modules/utmEpsg.py: a tabela fuso e hemisfério para EPSG, igual à do getEpsg (a prova confere as duas, fuso a fuso).
+- Ajuda HTML do algoritmo com a convenção e a tolerância em metros (dizia graus no banco geográfico e dava 0,0001 de exemplo).
+
+Mudança de comportamento, por decisão do chefe da DGEO em 2026-12-08 ("Verifica Sobreposição de Símbolos", verifysymboloverlap), banco em coordenadas geográficas:
+- As camadas eram reprojetadas para o EPSG:3857, cuja unidade vale sec(latitude) metros de projeção por metro de terreno (1,19 a -33): dois símbolos que se sobrepõem na carta ficavam separados, e a área mínima era medida inflada. Passam a ser reprojetadas para o UTM SIRGAS 2000 da carta (o fuso do centro da moldura, pela mesma tabela), e as flags saem nesse UTM. O workflow do DSGTools carrega a camada de flag pelo nome, decide "com flags" pela contagem de feições e a guarda em GeoJSON com o CRS dela, então aceita a flag em qualquer CRS; o SAP Operador instalado no perfil do QGIS 4 não lê camada de flag.
+- Ajuda HTML do algoritmo com a medida no plano da carta e o CRS das flags.
+
+Provas (QGIS 4 sem interface, plugin pelo provedor):
+- tests/prova_rotacao_edificacoes.py: as 163 conferências passam a esperar o ângulo na carta (as pontas da via e a edificação no UTM do fuso da edificação, sem o algoritmo); ganha os casos da carta, vias de 15 em 15 graus a -2, -15,8 e -33, no meridiano central e na borda do fuso, com o simb_rot conferido contra o esperado e contra o algoritmo numa cópia reprojetada para o UTM, até 0,1 grau; e confere a tabela de EPSG contra o getEpsg. Reprova a 2.3.21 em 192 das 235 conferências e na tabela.
+- tests/prova_sobreposicao_simbolos.py: os casos geográficos conferem o CRS das flags, e ganha os marcadores a 45 m no terreno a -2, -15,8 e -33 (uma flag em cada). Reprova a 2.3.21 em 6 dos 20 casos (a -33 sem a flag; nos seis casos geográficos, as flags no EPSG:3857).
+
 ## 2.3.21
 
 Correção de bug ("Verifica Sobreposição de Símbolos", verifysymboloverlap), banco em coordenadas geográficas:
