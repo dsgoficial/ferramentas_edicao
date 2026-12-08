@@ -374,7 +374,7 @@ class InsertRoadMarker(QgsProcessingAlgorithm):
             feat.setAttribute("jurisdicao", jurisdicao)
             feat.setAttribute("tipo", tipo)
             feat.setAttribute("visivel", 1)
-            # Campos da extensao de qualidade: so existem na Orto 3.0 / Topo 2.0.
+            # Campos da extensao de qualidade: so existem na Topo 2.0.
             ignoredFields = set_optional_attributes(
                 feat,
                 {

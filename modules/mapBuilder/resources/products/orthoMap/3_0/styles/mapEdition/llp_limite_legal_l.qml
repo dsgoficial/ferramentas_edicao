@@ -3,10 +3,10 @@
   <renderer-v2 enableorderby="0" forceraster="0" type="mergedFeatureRenderer" symbollevels="0" referencescale="-1">
     <renderer-v2 enableorderby="0" forceraster="0" type="RuleRenderer" symbollevels="0" referencescale="-1">
       <rules key="{3d3f8704-48a8-47c0-9af0-d9ff5f0488b4}">
-        <rule label="A10416A Lim Internacional" symbol="0" filter=" &quot;tipo&quot; = 1 and &quot;sobreposto&quot; = 2 and visivel = 1" description="País" key="{17019f96-f021-4eb6-8346-dbbfa61f9c13}"/>
-        <rule label="A10416A Lim Internacional  sobreposto" symbol="1" filter=" &quot;tipo&quot; = 1 and &quot;sobreposto&quot; = 1 and visivel = 1" description="País" key="{7ffbea28-238b-4ab0-a4f3-0845410874e8}"/>
-        <rule label="A10421A Lim Estadual" symbol="2" filter=" &quot;tipo&quot; = 2 and &quot;sobreposto&quot; = 2 and visivel = 1" description="Unidade Federação" key="{471239a7-9fc7-4ca6-b1c4-724ef4879021}"/>
-        <rule label="A10421A Lim Estadual sobreposto" symbol="3" filter=" &quot;tipo&quot; = 2 and &quot;sobreposto&quot; = 1 and visivel = 1" description="Unidade Federação" key="{958299f6-bb48-4145-895d-d5c6d4af1bbc}"/>
+        <rule label="A10416A Lim Internacional" symbol="0" filter=" &quot;tipo&quot; = 1 and &quot;sobreposto&quot; = 2" description="País" key="{17019f96-f021-4eb6-8346-dbbfa61f9c13}"/>
+        <rule label="A10416A Lim Internacional  sobreposto" symbol="1" filter=" &quot;tipo&quot; = 1 and &quot;sobreposto&quot; = 1" description="País" key="{7ffbea28-238b-4ab0-a4f3-0845410874e8}"/>
+        <rule label="A10421A Lim Estadual" symbol="2" filter=" &quot;tipo&quot; = 2 and &quot;sobreposto&quot; = 2" description="Unidade Federação" key="{471239a7-9fc7-4ca6-b1c4-724ef4879021}"/>
+        <rule label="A10421A Lim Estadual sobreposto" symbol="3" filter=" &quot;tipo&quot; = 2 and &quot;sobreposto&quot; = 1" description="Unidade Federação" key="{958299f6-bb48-4145-895d-d5c6d4af1bbc}"/>
         <rule label="Não visível" symbol="4" filter="ELSE" key="{7d1557a9-40fe-4016-b54f-33a5a1c15216}"/>
       </rules>
       <symbols>
@@ -1106,7 +1106,7 @@
   </renderer-v2>
   <labeling type="rule-based">
     <rules key="{f72b8355-3422-4ded-bd8f-8584d2db913b}">
-      <rule filter="&quot;geometria_aproximada&quot; = 1 and  &quot;exibir_rotulo_aproximado&quot; = 1 and visivel = 1" description="Texto aproximado" key="{93597347-cac1-4b78-8953-8e38f9424e1e}">
+      <rule filter="&quot;geometria_aproximada&quot; = 1 and  &quot;exibir_rotulo_aproximado&quot; = 1" description="Texto aproximado" key="{93597347-cac1-4b78-8953-8e38f9424e1e}">
         <settings calloutType="simple">
           <text-style fieldName="'(APROXIMADO)'" legendString="Aa" fontFamily="Noto Sans" textColor="255,255,255,255" isExpression="1" fontWordSpacing="0" useSubstitutions="0" textOpacity="1" fontKerning="1" fontSizeUnit="Point" previewBkgrdColor="255,255,255,255" fontWeight="50" fontSize="6" textOrientation="horizontal" fontStrikeout="0" blendMode="0" fontSizeMapUnitScale="3x:0,0,0,0,0,0" namedStyle="Condensed" fontUnderline="0" allowHtml="0" capitalization="1" fontLetterSpacing="0" fontItalic="0" multilineHeight="1">
             <families/>

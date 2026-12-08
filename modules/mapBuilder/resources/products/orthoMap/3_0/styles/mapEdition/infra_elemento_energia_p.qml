@@ -3,7 +3,7 @@
   <renderer-v2 enableorderby="0" forceraster="0" type="RuleRenderer" symbollevels="0" referencescale="-1">
     <rules key="{25682ab1-6685-4b72-bd84-ab43b1b6be63}">
       <rule label="Subestação" symbol="0" filter="&quot;visivel&quot; = 1 and tipo in (1801, 1802)" key="{f3c9e054-ac03-49cd-8f47-aef832fa7175}"/>
-      <rule label="Estação" symbol="1" filter="visivel = 1 and tipo in (405,406,407,408,409,498)" key="{ac588ad9-be9d-49cf-9c76-93912c479a6e}"/>
+      <rule label="Estação" symbol="1" filter="visivel = 1 and tipo in (405,406,407,408,409,410,411,498)" key="{ac588ad9-be9d-49cf-9c76-93912c479a6e}"/>
       <rule label="Não visível" symbol="2" filter="ELSE" key="{bdeda3ad-d92d-49f8-a29c-d1f4e15e43c5}"/>
     </rules>
     <symbols>

@@ -62,7 +62,7 @@
   </renderer-v2>
   <labeling type="rule-based">
     <rules key="{a93b068d-34af-4dac-a01a-17ccc298ff11}">
-      <rule key="{5debc5c3-cf00-4e27-85ce-bde40e1460bd}" active="0" filter="&quot;rotular_carta_mini&quot; = 1 and visivel =1">
+      <rule key="{5debc5c3-cf00-4e27-85ce-bde40e1460bd}" active="0">
         <settings calloutType="simple">
           <text-style fontFamily="Noto Sans" fieldName="texto_edicao" fontLetterSpacing="0" capitalization="1" previewBkgrdColor="255,255,255,255" fontSize="5.5" textOrientation="horizontal" fontItalic="1" multilineHeight="0.80000000000000004" namedStyle="Condensed Italic" fontWeight="50" fontKerning="1" fontWordSpacing="0" fontUnderline="0" fontSizeMapUnitScale="3x:0,0,0,0,0,0" textOpacity="1" isExpression="0" textColor="255,255,255,255" fontSizeUnit="Point" allowHtml="0" fontStrikeout="0" blendMode="0" useSubstitutions="0" legendString="Aa">
             <families/>

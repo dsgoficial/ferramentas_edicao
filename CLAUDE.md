@@ -4,7 +4,7 @@
 
 Plugin QGIS para edição e geração de cartas topográficas e ortoimagens seguindo normas cartográficas brasileiras. Desenvolvido pelo 1º CGEO (Exército Brasileiro).
 
-- **Versão atual:** 2.5.0 (dois modos de exportação: banco e SAP 3.0)
+- **Versão atual:** 2.5.1 (dois modos de exportação, banco e SAP 3.0; a Carta Ortoimagem lê a EDGV Topo 2.0)
 - **QGIS mínimo:** 4.0 (Qt6)
 - **Repositório:** https://github.com/dsgoficial/ferramentas_edicao
 - **Branches vivas:** `sap3` (esta, o plugin do SAP 3.0, 2.5.x) e `qgis4` (a produção do SAP 2.3.5, 2.3.x). A `master` é legada: não recebe trabalho. A `sap3` substitui a `qgis4` no lançamento do SAP 3.0; até lá as duas convivem. Confira por `git ls-remote --heads origin`.
@@ -76,8 +76,8 @@ black .
 
 | Produto | Versão | Diretório |
 |---------|--------|-----------|
-| Carta Topográfica | 1.4 | `modules/mapBuilder/resources/products/topoMap/1_4/` |
-| Carta Ortoimagem | 2.5 | `modules/mapBuilder/resources/products/orthoMap/2_5/` |
+| Carta Topográfica | 2.0 (EDGV Topo 2.0) | `modules/mapBuilder/resources/products/topoMap/2_0/` |
+| Carta Ortoimagem | 3.0 (EDGV Topo 2.0 com o corte carta-orto do SAP 3.0) | `modules/mapBuilder/resources/products/orthoMap/3_0/` |
 | Carta OM | 1.0 | `modules/mapBuilder/resources/products/omMap/1_0/` |
 
 ## Notas Importantes

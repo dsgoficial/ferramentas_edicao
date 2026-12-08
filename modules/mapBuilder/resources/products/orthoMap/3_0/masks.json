@@ -1,15 +1,4 @@
 {
-    "cobter_massa_dagua_a": {
-        "": [
-            [
-                "elemnat_terreno_sujeito_inundacao_a",
-                "{c1a95d79-e237-4c0f-b37f-919a94f3bf37}",
-                [
-                    0
-                ]
-            ]
-        ]
-    },
     "edicao_grid_numerico_p": {
         "--SINGLE--RULE--": [
             [
@@ -156,17 +145,6 @@
             ]
         ]
     },
-    "edicao_texto_generico_l": {
-        "Carta principal": [
-            [
-                "elemnat_terreno_sujeito_inundacao_a",
-                "{c1a95d79-e237-4c0f-b37f-919a94f3bf37}",
-                [
-                    0
-                ]
-            ]
-        ]
-    },
     "elemnat_curva_nivel_l": {
         "Cota texto de edi\u00e7\u00e3o": [
             [
@@ -261,28 +239,6 @@
             [
                 "elemnat_curva_nivel_l",
                 "{deb7a634-0a8a-4b21-b802-85c667582ef4}",
-                [
-                    0
-                ]
-            ]
-        ]
-    },
-    "elemnat_elemento_hidrografico_a": {
-        "": [
-            [
-                "elemnat_terreno_sujeito_inundacao_a",
-                "{c1a95d79-e237-4c0f-b37f-919a94f3bf37}",
-                [
-                    0
-                ]
-            ]
-        ]
-    },
-    "elemnat_elemento_hidrografico_l": {
-        "": [
-            [
-                "elemnat_terreno_sujeito_inundacao_a",
-                "{c1a95d79-e237-4c0f-b37f-919a94f3bf37}",
                 [
                     0
                 ]
@@ -438,26 +394,6 @@
                 "{4058f258-7ce7-41bd-9aa3-636c64bdd022}",
                 [
                     1,
-                    0
-                ]
-            ]
-        ]
-    },
-    "elemnat_trecho_drenagem_l": {
-        "Trecho de drenagem": [
-            [
-                "elemnat_terreno_sujeito_inundacao_a",
-                "{c1a95d79-e237-4c0f-b37f-919a94f3bf37}",
-                [
-                    0
-                ]
-            ]
-        ],
-        "Massa Dagua": [
-            [
-                "elemnat_terreno_sujeito_inundacao_a",
-                "{c1a95d79-e237-4c0f-b37f-919a94f3bf37}",
-                [
                     0
                 ]
             ]

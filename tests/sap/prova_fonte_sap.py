@@ -36,8 +36,9 @@ dependa só do import:
 - `grid_*`: grid numérico só FORA da folha: o `featureCount()` antigo (classe
   inteira) aprovaria; o pedido por área com limite 1 reprova. Com um ponto
   dentro, aprova.
-- `modelo_*`: modelo do repositório igual à fonte passa; versão diferente e
-  produto orto sobre modelo topo são recusados.
+- `modelo_*`: modelo do repositório igual à fonte passa; versão diferente é
+  recusada. A carta ortoimagem sobre a EDGV Topo 2.0 passa (desde 2026-12-07 é
+  o modelo dela), e sobre uma base que não é Topo (a EDGV Orto 3.0) é recusada.
 - `atividade_*`: o clone da atividade só é lido quando o pacote diz o mesmo
   dado de produção da fonte; outro dado ou pacote sem o dado leem a base.
 - `login_*`: o login vai com `cliente: 'ferramentas_edicao'`, `plugins` e
@@ -257,8 +258,15 @@ def principal():
     check("modelo_igual_passa", leitor.conferirModelo(produto) == "", leitor.conferirModelo(produto))
     outra = fonteMod.FonteSap(sessao, dict(fonte, modelo={"nome": "EDGV Topo 2.0", "versao": "0.19.0"}), usarAtividade=False)
     check("modelo_versao_diferente_recusa", outra.conferirModelo(produto) != "", outra.conferirModelo(produto))
-    check("modelo_orto_sobre_topo_recusa", leitor.conferirModelo("Carta Ortoimagem") != "",
+    # Desde 2026-12-07 a carta ortoimagem é editada na EDGV Topo 2.0.
+    check("modelo_orto_sobre_topo_passa", leitor.conferirModelo("Carta Ortoimagem") == "",
           leitor.conferirModelo("Carta Ortoimagem"))
+    estado.model = lambda: dict(modelo, name="EDGV Orto 3.0")
+    orto30 = fonteMod.FonteSap(sessao, dict(fonte, modelo={"nome": "EDGV Orto 3.0", "versao": "0.20.0"}),
+                               usarAtividade=False)
+    check("modelo_orto_sobre_orto30_recusa", orto30.conferirModelo("Carta Ortoimagem") != "",
+          orto30.conferirModelo("Carta Ortoimagem"))
+    estado.model = lambda: modelo
 
     # 9. Clone da atividade ou base -----------------------------------------------------------
     fonteBase = dict(fonte, repo_id="base-ficticia")

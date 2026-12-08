@@ -51,6 +51,8 @@ class Legend:
                 "area_militar",
                 "terra_indigena",
                 "unidade_conservacao",
+                "territorio_quilombola",
+                "assentamento_rural",
                 "area_sem_dados",
             ],
         },
@@ -63,16 +65,11 @@ class Legend:
                 "trecho_de_energia",
             ],
         },
-        "ov": {
-            "order": 5,
-            "order_classes": ["obstaculo_vertical"],
-        },
         "transporte_aereo": {"order": 6, "order_classes": ["pista_pouso", "heliponto"]},
         "hidrografia": {
             "order": 7,
             "order_classes": [
                 "massa_dagua",
-                "terreno_sujeito_inundacao",
                 "queda_dagua",
                 "ilha",
             ],
@@ -188,9 +185,7 @@ class Legend:
                 0, "curva_nivel_auxiliar"
             )
 
-        legendClassesToDisplay = defaults.orthoMandatoryClasses.union(
-            defaults.orthoOptionalClasses.intersection(set(complementaryClasses))
-        )
+        legendClassesToDisplay = defaults.orthoClassesToDisplay(complementaryClasses)
         legendClassesGrouped = self.groupLegend(
             legendClassesToDisplay, legendMappingData
         )

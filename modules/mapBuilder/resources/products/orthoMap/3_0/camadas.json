@@ -33,14 +33,6 @@
             "schema": "edgv"
         },
         {
-            "table": "llp_nome_local_p",
-            "schema": "edgv"
-        },
-        {
-            "table": "llp_aglomerado_rural_p",
-            "schema": "edgv"
-        },
-        {
             "table": "llp_localidade_p",
             "schema": "edgv"
         },
@@ -53,27 +45,7 @@
             "schema": "edgv"
         },
         {
-            "table": "infra_obstaculo_vertical_p",
-            "schema": "edgv"
-        },
-        {
-            "table": "infra_obstaculo_terrestre_p",
-            "schema": "edgv"
-        },
-                {
-            "table": "infra_obstaculo_terrestre_l",
-            "schema": "edgv"
-        },
-                {
-            "table": "infra_obstaculo_terrestre_a",
-            "schema": "edgv"
-        },
-        {
             "table": "elemnat_ponto_cotado_p",
-            "schema": "edgv"
-        },
-        {
-            "table": "elemnat_ponto_cotado_batimetrico_p",
             "schema": "edgv"
         },
         {
@@ -89,31 +61,15 @@
             "schema": "edgv"
         },
         {
-            "table": "edicao_area_pub_militar_l",
+            "table": "edicao_limite_especial_l",
             "schema": "edgv"
         },
         {
-            "table": "llp_area_pub_militar_a",
+            "table": "llp_limite_especial_a",
             "schema": "edgv"
         },
         {
             "table": "llp_localidade_a",
-            "schema": "edgv"
-        },
-        {
-            "table": "edicao_terra_indigena_l",
-            "schema": "edgv"
-        },
-        {
-            "table": "llp_terra_indigena_a",
-            "schema": "edgv"
-        },
-        {
-            "table": "edicao_unidade_conservacao_l",
-            "schema": "edgv"
-        },
-        {
-            "table": "llp_unidade_conservacao_a",
             "schema": "edgv"
         },
         {
@@ -185,15 +141,7 @@
             "schema": "edgv"
         },
         {
-            "table": "elemnat_curva_batimetrica_l",
-            "schema": "edgv"
-        },
-        {
             "table": "constr_extracao_mineral_a",
-            "schema": "edgv"
-        },
-        {
-            "table": "elemnat_terreno_sujeito_inundacao_a",
             "schema": "edgv"
         },
         {

@@ -2,9 +2,7 @@
 <qgis labelsEnabled="1" version="3.24.3-Tisler" styleCategories="Symbology|Labeling">
   <renderer-v2 forceraster="0" symbollevels="0" referencescale="-1" enableorderby="0" type="RuleRenderer">
     <rules key="{c54e4a5b-32be-4ce3-b686-bd86b0720db0}">
-      <rule filter="apresentar_simbologia = 1" symbol="0" key="{2dc5cd94-0491-4672-9a68-30bed32442fc}"/>
-      <rule filter="apresentar_simbologia = 2" symbol="1" key="{d950b82b-a37f-481d-892a-e8eb3fc8b618}"/>
-      <rule filter="ELSE" symbol="2" label="Não visível" key="{cd647a0c-ab16-4f9b-a2c5-f555bae7340a}"/>
+      <rule symbol="1" key="{d950b82b-a37f-481d-892a-e8eb3fc8b618}"/>
     </rules>
     <symbols>
       <symbol name="0" clip_to_extent="1" alpha="1" type="fill" force_rhr="0">

@@ -156,8 +156,6 @@ class ChangeAttributeOrtho(QgsProcessingAlgorithm):
             "infra_elemento_infraestrutura_a",
         ]:
             processing_function = self.defaultInfraElemInfra
-        elif table_name in ["elemnat_terreno_sujeito_inundacao_a"]:
-            processing_function = self.defaultTSI
         elif table_name in ["llp_limite_legal_l"]:
             processing_function = self.defaultEdicao
         elif table_name in ["elemnat_curva_nivel_l"]:
@@ -174,21 +172,18 @@ class ChangeAttributeOrtho(QgsProcessingAlgorithm):
             "infra_pista_pouso_a",
         ]:
             processing_function = self.defaultPistaPouso
-        elif table_name in [
-            "llp_area_pub_militar_a",
-            "llp_terra_indigena_a",
-            "llp_unidade_conservacao_a",
-        ]:
+        elif table_name in ["llp_limite_especial_a"]:
+            # Topo 2.0: terra indígena, quilombola, assentamento, unidade de
+            # conservação e área militar são tipos da mesma classe.
             processing_function = self.defaultllp
         elif table_name in ["llp_area_sem_dados_a"]:
             processing_function = self.defaultAreaSemDados
         elif table_name in ["elemnat_trecho_drenagem_l"]:
             processing_function = self.defaultTrechoDrenagem
-        elif table_name in [
-            "llp_aglomerado_rural_p",
-            "llp_localidade_p",
-            "llp_nome_local_p",
-        ]:
+        elif table_name in ["llp_localidade_p"]:
+            # Topo 2.0: aglomerado rural (5 a 7) e nome local (8) são tipos de
+            # llp_localidade_p, como a aldeia indígena (9) e a comunidade
+            # quilombola (10).
             processing_function = self.defaultllpLocalidade
         else:
             return None
@@ -221,6 +216,8 @@ class ChangeAttributeOrtho(QgsProcessingAlgorithm):
         407: "Usina Maré-motriz",
         408: "Usina Hidrelétrica",
         409: "Usina Termelétrica",
+        410: "Usina Nuclear",
+        411: "Usina de Biomassa",
         498: "Usina",
     }
 
@@ -305,10 +302,6 @@ class ChangeAttributeOrtho(QgsProcessingAlgorithm):
         feature["ancora_horizontal"] = 1
         return feature
 
-    def defaultTSI(self, feature, lyrCrs):
-        feature["visivel"] = 1
-        return feature
-
     def defaultElemnatTopoFisioP(self, feature, lyrCrs):
         feature["visivel"] = 1
         if feature["nome"] != NULL:
@@ -365,7 +358,7 @@ class ChangeAttributeOrtho(QgsProcessingAlgorithm):
 
     def defaultEdicao(self, feature, lyrCrs):
         if "visivel" in feature.fields().names():
-            feature["visivel"] = 1  # campo removido no Orto 3.0
+            feature["visivel"] = 1  # a Topo 2.0 não tem visivel nesta classe
         feature["exibir_rotulo_aproximado"] = 1
         return feature
 
@@ -386,13 +379,17 @@ class ChangeAttributeOrtho(QgsProcessingAlgorithm):
         return feature
 
     def defaultViaDesloc(self, feature, lyrCrs):
-        feature["visivel"] = 1
+        # O corte do produto (mapa conversao_pg-edgv-topo20_pg-edgv-topo20-carta-orto
+        # das modelagens) traz a via federal e a estadual, e a municipal ou
+        # particular só quando carrega limite, oculta (visivel = 2): ela é linha
+        # de construção do limite e não se desenha na carta.
+        feature["visivel"] = 1 if feature["jurisdicao"] in (1, 2) else 2
         return feature
 
     def defaultMassaDagua(self, feature, lyrCrs):
         feature["justificativa_txt"] = 2
         if "apresentar_simbologia" in feature.fields().names():
-            feature["apresentar_simbologia"] = 2  # campo removido no Orto 3.0
+            feature["apresentar_simbologia"] = 2  # a Topo 2.0 não tem este campo
         size = ProcessingUtils.getWaterPolyLabelFontSize(feature, self.scale, lyrCrs)
         if feature["tipo"] == 3:
             # oceano: 8 a 18 pt (anexo H)
@@ -464,7 +461,10 @@ class ChangeAttributeOrtho(QgsProcessingAlgorithm):
         return feature
 
     def defaultTrechoDrenagem(self, feature, lyrCrs):
-        feature["visivel"] = 1
+        # O corte do produto traz a drenagem com nome, e a sem nome só quando
+        # carrega limite, oculta (visivel = 2): linha de construção do limite,
+        # que não se desenha na carta nem entra na sobreposição de linhas.
+        feature["visivel"] = 2 if self._isBlank(feature["nome"]) else 1
 
         if feature["situacao_em_poligono"] in [2, 3]:
             feature["posicao_rotulo"] = 1

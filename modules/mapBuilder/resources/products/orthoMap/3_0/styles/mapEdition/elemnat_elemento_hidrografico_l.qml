@@ -322,7 +322,7 @@
                 </effect>
               </effect>
             </text-buffer>
-            <text-mask maskSizeUnits="MM" maskSizeMapUnitScale="3x:0,0,0,0,0,0" maskedSymbolLayers="elemnat_terreno_sujeito_inundacao_a_ec6f93f4_7ff2_44d4_a8b4_5c796e121f3f,{055b8edb-e294-45c0-aa6c-3244628fea0d},0,0" maskSize="0.20000000000000001" maskEnabled="1" maskOpacity="1" maskType="0" maskJoinStyle="128"/>
+            <text-mask maskSizeUnits="MM" maskSizeMapUnitScale="3x:0,0,0,0,0,0" maskedSymbolLayers="" maskSize="0.20000000000000001" maskEnabled="1" maskOpacity="1" maskType="0" maskJoinStyle="128"/>
             <background shapeSizeUnit="MM" shapeRotation="0" shapeBorderWidthUnit="MM" shapeSizeX="0" shapeOffsetMapUnitScale="3x:0,0,0,0,0,0" shapeSizeMapUnitScale="3x:0,0,0,0,0,0" shapeBorderWidthMapUnitScale="3x:0,0,0,0,0,0" shapeBlendMode="0" shapeType="0" shapeRotationType="0" shapeSVGFile="" shapeSizeY="0" shapeOffsetUnit="MM" shapeDraw="0" shapeRadiiMapUnitScale="3x:0,0,0,0,0,0" shapeFillColor="255,255,255,255" shapeOffsetX="0" shapeOffsetY="0" shapeRadiiY="0" shapeOpacity="1" shapeBorderWidth="0" shapeJoinStyle="64" shapeSizeType="0" shapeRadiiUnit="MM" shapeBorderColor="128,128,128,255" shapeRadiiX="0">
               <symbol force_rhr="0" name="markerSymbol" alpha="1" type="marker" clip_to_extent="1">
                 <data_defined_properties>

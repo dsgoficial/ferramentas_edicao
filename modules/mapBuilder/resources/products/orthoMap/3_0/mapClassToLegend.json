@@ -2,7 +2,7 @@
     "25": {
         "llp_localidade_p": {
             "group": "localidades",
-            "labels": ["vila", "cidade"]
+            "labels": ["vila", "cidade", "aglomerado_rural", "nome_local"]
         },
         "infra_via_deslocamento_l": {
             "group": "rodovias",
@@ -28,10 +28,6 @@
             "group": "limites",
             "labels": ["area_sem_dados"]
         },
-        "infra_obstaculo_vertical_p":{
-            "group": "ov",
-            "labels": ["obstaculo_vertical"]
-        },
         "infra_elemento_energia_l":{
             "group": "estruturas",
             "labels": ["subestacao_energia_eletrica", "trecho_de_energia"]
@@ -51,10 +47,6 @@
         "constr_extracao_mineral_p": {
             "group": "estruturas",
             "labels": ["extracao_mineral"]
-        },
-        "elemnat_terreno_sujeito_inundacao_a": {
-            "group": "hidrografia",
-            "labels": ["terreno_sujeito_inundacao"]
         },
         "llp_unidade_federacao_a": {
             "group": "limites",
@@ -120,31 +112,15 @@
             "group": "hidrografia",
             "labels": ["ilha"]
         },
-        "llp_nome_local_p": {
-            "group": "localidades",
-            "labels": ["nome_local"]
-        },
-        "llp_aglomerado_rural_p": {
-            "group": "localidades",
-            "labels": ["aglomerado_rural"]
-        },
-        "llp_area_pub_militar_a": {
+        "llp_limite_especial_a": {
             "group": "limites",
-            "labels": ["area_militar"]
-        },
-        "llp_terra_indigena_a": {
-            "group": "limites",
-            "labels": ["terra_indigena"]
-        },
-        "llp_unidade_conservacao_a": {
-            "group": "limites",
-            "labels": ["unidade_conservacao"]
+            "labels": ["area_militar", "terra_indigena", "unidade_conservacao", "territorio_quilombola", "assentamento_rural"]
         }
     },
     "50": {
         "llp_localidade_p": {
             "group": "localidades",
-            "labels": ["cidade", "vila"]
+            "labels": ["cidade", "vila", "aglomerado_rural", "nome_local"]
         },
         "infra_via_deslocamento_l": {
             "group": "rodovias",
@@ -170,10 +146,6 @@
             "group": "limites",
             "labels": ["area_sem_dados"]
         },
-        "infra_obstaculo_vertical_p":{
-            "group": "ov",
-            "labels": ["obstaculo_vertical"]
-        },
         "infra_elemento_energia_l":{
             "group": "estruturas",
             "labels": ["subestacao_energia_eletrica", "trecho_de_energia"]
@@ -193,10 +165,6 @@
         "constr_extracao_mineral_p": {
             "group": "estruturas",
             "labels": ["extracao_mineral"]
-        },
-        "elemnat_terreno_sujeito_inundacao_a": {
-            "group": "hidrografia",
-            "labels": ["terreno_sujeito_inundacao"]
         },
         "llp_unidade_federacao_a": {
             "group": "limites",
@@ -262,31 +230,15 @@
             "group": "hidrografia",
             "labels": ["ilha"]
         },
-        "llp_nome_local_p": {
-            "group": "localidades",
-            "labels": ["nome_local"]
-        },
-        "llp_aglomerado_rural_p": {
-            "group": "localidades",
-            "labels": ["aglomerado_rural"]
-        },
-        "llp_area_pub_militar_a": {
+        "llp_limite_especial_a": {
             "group": "limites",
-            "labels": ["area_militar"]
-        },
-        "llp_terra_indigena_a": {
-            "group": "limites",
-            "labels": ["terra_indigena"]
-        },
-        "llp_unidade_conservacao_a": {
-            "group": "limites",
-            "labels": ["unidade_conservacao"]
+            "labels": ["area_militar", "terra_indigena", "unidade_conservacao", "territorio_quilombola", "assentamento_rural"]
         }
     },
     "100": {
         "llp_localidade_p": {
             "group": "localidades",
-            "labels": ["cidade", "vila"]
+            "labels": ["cidade", "vila", "aglomerado_rural", "nome_local"]
         },
         "infra_via_deslocamento_l": {
             "group": "rodovias",
@@ -312,10 +264,6 @@
             "group": "limites",
             "labels": ["area_sem_dados"]
         },
-        "infra_obstaculo_vertical_p":{
-            "group": "ov",
-            "labels": ["obstaculo_vertical"]
-        },
         "infra_elemento_energia_l":{
             "group": "estruturas",
             "labels": ["subestacao_energia_eletrica", "trecho_de_energia"]
@@ -335,10 +283,6 @@
         "constr_extracao_mineral_p": {
             "group": "estruturas",
             "labels": ["extracao_mineral"]
-        },
-        "elemnat_terreno_sujeito_inundacao_a": {
-            "group": "hidrografia",
-            "labels": ["terreno_sujeito_inundacao"]
         },
         "llp_unidade_federacao_a": {
             "group": "limites",
@@ -404,31 +348,15 @@
             "group": "hidrografia",
             "labels": ["ilha"]
         },
-        "llp_nome_local_p": {
-            "group": "localidades",
-            "labels": ["nome_local"]
-        },
-        "llp_aglomerado_rural_p": {
-            "group": "localidades",
-            "labels": ["aglomerado_rural"]
-        },
-        "llp_area_pub_militar_a": {
+        "llp_limite_especial_a": {
             "group": "limites",
-            "labels": ["area_militar"]
-        },
-        "llp_terra_indigena_a": {
-            "group": "limites",
-            "labels": ["terra_indigena"]
-        },
-        "llp_unidade_conservacao_a": {
-            "group": "limites",
-            "labels": ["unidade_conservacao"]
+            "labels": ["area_militar", "terra_indigena", "unidade_conservacao", "territorio_quilombola", "assentamento_rural"]
         }
     },
     "250": {
         "llp_localidade_p": {
             "group": "localidades",
-            "labels": ["cidade_250", "vila_250"]
+            "labels": ["cidade_250", "vila_250", "aglomerado_rural_250", "nome_local"]
         },
         "infra_via_deslocamento_l": {
             "group": "rodovias",
@@ -454,10 +382,6 @@
             "group": "limites",
             "labels": ["area_sem_dados"]
         },
-        "infra_obstaculo_vertical_p":{
-            "group": "ov",
-            "labels": ["obstaculo_vertical"]
-        },
         "infra_elemento_energia_l":{
             "group": "estruturas",
             "labels": ["subestacao_energia_eletrica", "trecho_de_energia"]
@@ -477,10 +401,6 @@
         "constr_extracao_mineral_p": {
             "group": "estruturas",
             "labels": ["extracao_mineral"]
-        },
-        "elemnat_terreno_sujeito_inundacao_a": {
-            "group": "hidrografia",
-            "labels": ["terreno_sujeito_inundacao"]
         },
         "llp_unidade_federacao_a": {
             "group": "limites",
@@ -546,25 +466,9 @@
             "group": "hidrografia",
             "labels": ["ilha"]
         },
-        "llp_nome_local_p": {
-            "group": "localidades",
-            "labels": ["nome_local"]
-        },
-        "llp_aglomerado_rural_p": {
-            "group": "localidades",
-            "labels": ["aglomerado_rural_250"]
-        },
-        "llp_area_pub_militar_a": {
+        "llp_limite_especial_a": {
             "group": "limites",
-            "labels": ["area_militar"]
-        },
-        "llp_terra_indigena_a": {
-            "group": "limites",
-            "labels": ["terra_indigena"]
-        },
-        "llp_unidade_conservacao_a": {
-            "group": "limites",
-            "labels": ["unidade_conservacao"]
+            "labels": ["area_militar", "terra_indigena", "unidade_conservacao", "territorio_quilombola", "assentamento_rural"]
         }
     }
 }

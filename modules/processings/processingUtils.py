@@ -57,7 +57,7 @@ def optional_attribute(feature, fieldName, default=None):
     """Le um atributo que pode NAO existir na modelagem da camada.
 
     Os campos da extensao de qualidade (fontes, status_ciclo_vida, validacao,
-    confirmacao_*, confiabilidade) so existem na EDGV Orto 3.0 / Topo 2.0.
+    confirmacao_*, confiabilidade) so existem na EDGV Topo 2.0 (a Orto 3.0 deixou de existir).
     Num banco Orto 2.5 eles nao estao no schema, e `feature.attribute(nome)`
     levanta KeyError, derrubando o algoritmo inteiro. Aqui a ausencia devolve
     o default, e o algoritmo segue.

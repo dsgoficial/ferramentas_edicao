@@ -44,13 +44,15 @@ TEMAS_CARTA_TOPO_MILITAR = (
     "Limites",
 )
 
-# A Carta Ortoimagem Militar tem 10 temas, não os 16 da topográfica, porque a
-# EDGV Orto 3.0 tem 25 classes contra as 39 da Topo 2.0. Caem os temas cuja
-# classe não existe no modelo da ortoimagem: Vegetação (cobter_vegetacao),
-# Edificações Públicas e Privadas (constr_edificacao), Cultura e Lazer
-# (constr_area_uso_especifico) e Sistema Dutoviário (infra_trecho_duto). Caem
-# também, por decisão do chefe da DGEO em 2026-08-04, Obstáculo Vertical e
-# Estrutura Econômica, que existem no modelo. Elemento Fisiográfico, na
+# A Carta Ortoimagem Militar tem 10 temas, não os 16 da topográfica. Desde
+# 2026-12-07 a carta ortoimagem é editada num banco EDGV Topo 2.0, o mesmo
+# modelo da topográfica, e o corte do produto (o mapa
+# conversao_pg-edgv-topo20_pg-edgv-topo20-carta-orto.json do repositório de
+# modelagens, aplicado pelo SAP 3.0) não traz as classes destes temas:
+# Vegetação (cobter_vegetacao), Edificações Públicas e Privadas
+# (constr_edificacao), Cultura e Lazer (constr_area_uso_especifico) e Sistema
+# Dutoviário (infra_trecho_duto). Caem também, por decisão do chefe da DGEO em
+# 2026-08-04, Obstáculo Vertical e Estrutura Econômica. Elemento Fisiográfico, na
 # ortoimagem, sai só do elemnat_toponimo_fisiografico_natural: o nome se manteve
 # igual ao da topográfica para que as duas cartas se comparem.
 TEMAS_CARTA_ORTO_MILITAR = (
@@ -132,7 +134,6 @@ class ConfigDefaults:
                 "infra_elemento_energia_a",
                 "constr_extracao_mineral_a",
                 "constr_extracao_mineral_p",
-                "elemnat_terreno_sujeito_inundacao_a",
                 "llp_unidade_federacao_a",
                 "elemnat_curva_nivel_l",
                 "infra_pista_pouso_p",
@@ -148,14 +149,38 @@ class ConfigDefaults:
                 "elemnat_toponimo_fisiografico_natural_l",
                 "elemnat_ilha_p",
                 "elemnat_ilha_a",
-                "llp_nome_local_p",
-                "llp_aglomerado_rural_p",
-                "llp_area_pub_militar_a",
-                "llp_terra_indigena_a",
-                "llp_unidade_conservacao_a",
+                # Topo 2.0: terra indígena (2), território quilombola (3),
+                # assentamento rural (4), unidade de conservação (5, 24 a 35)
+                # e área militar (36) numa classe só, separados por tipo.
+                "llp_limite_especial_a",
             ]
         )
     )
+    # Nomes de classe da EDGV Orto 3.0 que o SAP 3.0 ainda manda em
+    # classes_complementares (o catálogo "Padrão DSG" de
+    # metadado.classes_complementares_orto), traduzidos para a classe da Topo
+    # 2.0. Nome local e aglomerado rural são tipos de llp_localidade_p, que já é
+    # obrigatória; as três áreas especiais são tipos de llp_limite_especial_a.
+    # O terreno sujeito a inundação saiu do produto e não tem tradução.
+    orthoLegacyClassAliases: dict = field(
+        default_factory=lambda: {
+            "llp_nome_local_p": "llp_localidade_p",
+            "llp_aglomerado_rural_p": "llp_localidade_p",
+            "llp_area_pub_militar_a": "llp_limite_especial_a",
+            "llp_terra_indigena_a": "llp_limite_especial_a",
+            "llp_unidade_conservacao_a": "llp_limite_especial_a",
+        }
+    )
+
+    def orthoClassesToDisplay(self, complementaryClasses) -> set:
+        """Classes da carta ortoimagem: as obrigatórias e as opcionais pedidas
+        em classes_complementares, com os nomes da Orto 3.0 traduzidos."""
+        pedidas = {
+            self.orthoLegacyClassAliases.get(c, c) for c in (complementaryClasses or [])
+        }
+        return self.orthoMandatoryClasses.union(
+            self.orthoOptionalClasses.intersection(pedidas)
+        )
     scaleBasedStyleTopo: set = field(
         default_factory=lambda: set(
             [

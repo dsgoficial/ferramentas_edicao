@@ -55,10 +55,10 @@ class CreateAproximateLabel(QgsMapToolEmitPoint, BaseTools):
             buttonImg,
             lambda _: None,
             self.tr(
-                'Cria feições com o texto "(APROXIMADO)" em "edicao_texto_generico_l" baseadas na proximidade na camada "llp_limite_legal_l" e/ou "edicao_limite_especial_l" (e correspondentes para Carta Ortoimagem)'
+                'Cria feições com o texto "(APROXIMADO)" em "edicao_texto_generico_l" baseadas na proximidade na camada "llp_limite_legal_l" e/ou "edicao_limite_especial_l" (Carta Topográfica e Carta Ortoimagem)'
             ),
             self.tr(
-                'Cria feições com o texto "(APROXIMADO)" em "edicao_texto_generico_l" baseadas na proximidade na camada "llp_limite_legal_l" e/ou "edicao_limite_especial_l" (e correspondentes para Carta Ortoimagem)'
+                'Cria feições com o texto "(APROXIMADO)" em "edicao_texto_generico_l" baseadas na proximidade na camada "llp_limite_legal_l" e/ou "edicao_limite_especial_l" (Carta Topográfica e Carta Ortoimagem)'
             ),
             self.iface,
         )
@@ -70,7 +70,9 @@ class CreateAproximateLabel(QgsMapToolEmitPoint, BaseTools):
     def mouseClick(self, pos, btn):
         if not (self.isActive() and self.dstLyr):
             return
-        if self.productTypeSelector.currentIndex() == 2:
+        # Carta Ortoimagem (1) e Carta Topográfica (2) leem a EDGV Topo 2.0 desde
+        # 2026-12-07: as duas usam llp_limite_legal_l e edicao_limite_especial_l.
+        if self.productTypeSelector.currentIndex() in (1, 2):
             closestSpatialID = self.spatialIndexLegal.nearestNeighbor(
                 pos, maxDistance=2 * self.tolerance
             )
@@ -83,47 +85,6 @@ class CreateAproximateLabel(QgsMapToolEmitPoint, BaseTools):
                     )
                     request = QgsFeatureRequest().setFilterFids(closestSpatialID)
                     closestFeat = self.srcLyrEspecial.getFeatures(request)
-                except:
-                    pass
-            if not closestSpatialID:
-                self.displayErrorMessage(
-                    "Não foram encontradas feições nas camadas de edição."
-                )
-                return
-            feat = next(closestFeat)
-            self.createFeature(feat, pos)
-
-        if self.productTypeSelector.currentIndex() == 1:
-            closestSpatialID = self.spatialIndexLegal.nearestNeighbor(
-                pos, maxDistance=2 * self.tolerance
-            )
-            request = QgsFeatureRequest().setFilterFids(closestSpatialID)
-            closestFeat = self.srcLyrLegal.getFeatures(request)
-            if len(closestSpatialID) == 0:
-                try:
-                    closestSpatialID = self.spatialIndexAreaPubMil.nearestNeighbor(
-                        pos, maxDistance=2 * self.tolerance
-                    )
-                    request = QgsFeatureRequest().setFilterFids(closestSpatialID)
-                    closestFeat = self.srcLyrAreaPubMil.getFeatures(request)
-                except:
-                    pass
-            if len(closestSpatialID) == 0:
-                try:
-                    closestSpatialID = self.spatialIndexTerraInd.nearestNeighbor(
-                        pos, maxDistance=2 * self.tolerance
-                    )
-                    request = QgsFeatureRequest().setFilterFids(closestSpatialID)
-                    closestFeat = self.srcLyrTerraInd.getFeatures(request)
-                except:
-                    pass
-            if len(closestSpatialID) == 0:
-                try:
-                    closestSpatialID = self.spatialIndexUnidConserv.nearestNeighbor(
-                        pos, maxDistance=2 * self.tolerance
-                    )
-                    request = QgsFeatureRequest().setFilterFids(closestSpatialID)
-                    closestFeat = self.srcLyrUnidConserv.getFeatures(request)
                 except:
                     pass
             if not closestSpatialID:
@@ -290,7 +251,7 @@ class CreateAproximateLabel(QgsMapToolEmitPoint, BaseTools):
             self.tolerance = self.getScale() * 0.005
         srcLyr_legal = QgsProject.instance().mapLayersByName("llp_limite_legal_l")
 
-        if self.productTypeSelector.currentIndex() == 2:
+        if self.productTypeSelector.currentIndex() in (1, 2):
             srcLyr_especial = QgsProject.instance().mapLayersByName(
                 "edicao_limite_especial_l"
             )
@@ -316,60 +277,4 @@ class CreateAproximateLabel(QgsMapToolEmitPoint, BaseTools):
                     self.srcLyrEspecial.getFeatures(),
                     flags=QgsSpatialIndex.FlagStoreFeatureGeometries,
                 )
-        if self.productTypeSelector.currentIndex() == 1:
-            srcLyr_area_pub_militar = QgsProject.instance().mapLayersByName(
-                "edicao_area_pub_militar_l"
-            )
-
-            srcLyr_terra_indigena = QgsProject.instance().mapLayersByName(
-                "edicao_terra_indigena_l"
-            )
-
-            srcLyr_unid_conservacao = QgsProject.instance().mapLayersByName(
-                "edicao_unidade_conservacao_l"
-            )
-
-            if (
-                len(srcLyr_terra_indigena) == 0
-                and len(srcLyr_area_pub_militar) == 0
-                and len(srcLyr_unid_conservacao) == 0
-            ):
-                self.displayErrorMessage(
-                    self.tr(
-                        'Camada "edicao_area_pub_militar_l", "edicao_terra_indigena_l" e "edicao_unidade_conservacao_l" não encontrada.'
-                    )
-                )
-                return None
-
-            if len(srcLyr_legal) >= 1:
-                self.srcLyrLegal = srcLyr_legal[0]
-                self.spatialIndexLegal = QgsSpatialIndex(
-                    self.srcLyrLegal.getFeatures(),
-                    flags=QgsSpatialIndex.FlagStoreFeatureGeometries,
-                )
-
-            if len(srcLyr_area_pub_militar) >= 1:
-                srcLyrAreaPubMil = srcLyr_area_pub_militar[0]
-                self.srcLyrAreaPubMil = srcLyrAreaPubMil
-                self.spatialIndexAreaPubMil = QgsSpatialIndex(
-                    srcLyrAreaPubMil.getFeatures(),
-                    flags=QgsSpatialIndex.FlagStoreFeatureGeometries,
-                )
-
-            if len(srcLyr_terra_indigena) >= 1:
-                srcLyrTerraInd = srcLyr_terra_indigena[0]
-                self.srcLyrTerraInd = srcLyrTerraInd
-                self.spatialIndexTerraInd = QgsSpatialIndex(
-                    srcLyrTerraInd.getFeatures(),
-                    flags=QgsSpatialIndex.FlagStoreFeatureGeometries,
-                )
-
-            if len(srcLyr_unid_conservacao) >= 1:
-                srcLyrUnidConserv = srcLyr_unid_conservacao[0]
-                self.srcLyrUnidConserv = srcLyrUnidConserv
-                self.spatialIndexUnidConserv = QgsSpatialIndex(
-                    srcLyrUnidConserv.getFeatures(),
-                    flags=QgsSpatialIndex.FlagStoreFeatureGeometries,
-                )
-
         return True

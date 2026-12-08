@@ -12,7 +12,7 @@
     <hr />
     <h2 class="western">Descrição</h2>
     <h4 class="western" align="center" style="border: none; padding: 0cm">
-        O algoritmo configura a sobreposição de linhas de áreas públicas militares, terras indígenas e unidades de conservação, permitindo verificar e ajustar a interseção dessas camadas com drenagem, vias de deslocamento e ferrovias. A classificação usa apenas feições de referência visíveis; trechos coincidentes com a borda externa da moldura são removidos (bordas internas entre folhas são preservadas). As feições novas são preparadas antes da substituição — a rotina é reexecutável sem duplicar e reporta as contagens no resultado. </h4>
+        O algoritmo configura a sobreposição das linhas de limite especial (llp_limite_especial_a para edicao_limite_especial_l, com o tipo do polígono: terra indígena, território quilombola, assentamento rural, unidade de conservação e área militar), permitindo verificar e ajustar a interseção dessas camadas com drenagem, vias de deslocamento e ferrovias. A classificação usa apenas feições de referência visíveis (a drenagem e a via que o corte do produto traz só por carregar limite chegam ocultas e não contam); trechos coincidentes com a borda externa da moldura são removidos (bordas internas entre folhas são preservadas). As feições novas são preparadas antes da substituição: a rotina é reexecutável sem duplicar e reporta as contagens no resultado. </h4>
     <hr />
     <h2>Parâmetros</h2>
     <p>
@@ -22,7 +22,7 @@
     </p>
     <hr />
     <h2 class="western">Exemplo</h2>
-    <h4 class="western">Modelagem EDGV 3.0 Orto na escala de 1:25.000</h4>
+    <h4 class="western">Modelagem EDGV Topo 2.0 na escala de 1:25.000</h4>
     <p>
         <span style="margin-bottom: 10px;">
             &#8226; PARÂMETROS DE ENTRADA &rarr; Camadas de entrada selecionadas automaticamente pela rotina.

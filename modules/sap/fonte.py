@@ -239,7 +239,10 @@ class FonteSap:
                 "O modelo do repositório ({0} {1}) não é o da fonte do JSON ({2} {3}): gere o JSON "
                 "de novo no SAP.".format(nome, versao, esperado.get("nome"), esperado.get("versao"))
             )
-        if "orto" in str(tipoProduto or "").lower() and "orto" not in nome.lower():
+        # Desde 2026-12-07 a carta ortoimagem é editada num banco EDGV Topo 2.0,
+        # o mesmo modelo da topográfica (a EDGV Orto 3.0 deixou de existir):
+        # a carta ortoimagem sobre outra modelagem é recusada.
+        if "orto" in str(tipoProduto or "").lower() and "topo" not in nome.lower():
             return (
                 "O tipo de produto em exportação ({0}) não corresponde à modelagem da base "
                 "({1} {2}).".format(tipoProduto, nome, versao)

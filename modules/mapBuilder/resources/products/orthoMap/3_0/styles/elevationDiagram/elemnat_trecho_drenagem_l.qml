@@ -15,8 +15,7 @@
   <renderer-v2 forceraster="0" symbollevels="0" enableorderby="0" type="mergedFeatureRenderer" referencescale="-1">
     <renderer-v2 forceraster="0" symbollevels="1" enableorderby="0" type="RuleRenderer" referencescale="-1">
       <rules key="{8e201c66-7086-4414-be5d-65a1376e7ddf}">
-        <rule description="Fora de polígono" symbol="0" key="{7fe1c635-bbbd-49e9-9405-2d2e954b0aa0}"/>
-        <rule symbol="1" key="{ec372ce2-ec22-4ee8-91d3-cd6ae2046a76}" filter="ELSE"/>
+        <rule description="Visível" symbol="0" filter="&quot;visivel&quot; = 1" key="{7fe1c635-bbbd-49e9-9405-2d2e954b0aa0}"/>
       </rules>
       <symbols>
         <symbol alpha="1" force_rhr="0" name="0" type="line" clip_to_extent="1">
@@ -178,7 +177,7 @@
   </renderer-v2>
   <labeling type="rule-based">
     <rules key="{dde6517f-ab74-4aba-abc5-7f3e8ad07e91}">
-      <rule description="Trecho de drenagem" key="{0bb8641f-bfe5-4f2e-b03b-a05fcc648bd6}" active="0" filter="&quot;situacao_em_poligono&quot; in (1) and &quot;simbolizar_carta_mini&quot; = 1 and &quot;rotular_carta_mini&quot; = 1">
+      <rule description="Trecho de drenagem" key="{0bb8641f-bfe5-4f2e-b03b-a05fcc648bd6}" active="0" filter="&quot;situacao_em_poligono&quot; in (1) and &quot;visivel&quot; = 1">
         <settings calloutType="simple">
           <text-style fontFamily="Noto Sans" fieldName="texto_edicao" fontLetterSpacing="0" capitalization="0" previewBkgrdColor="255,255,255,255" fontSize="5.5" textOrientation="horizontal" fontItalic="1" multilineHeight="1" namedStyle="Condensed Italic" fontWeight="50" fontKerning="1" fontWordSpacing="0" fontUnderline="0" fontSizeMapUnitScale="3x:0,0,0,0,0,0" textOpacity="1" isExpression="0" textColor="255,255,255,255" fontSizeUnit="Point" allowHtml="0" fontStrikeout="0" blendMode="0" useSubstitutions="0" legendString="Aa">
             <families/>
@@ -512,7 +511,7 @@
           </callout>
         </settings>
       </rule>
-      <rule description="Massa Dagua" key="{b5645963-c3b8-4e99-9be7-d5792f027699}" active="0" filter="&quot;situacao_em_poligono&quot; in (2,3) and &quot;simbolizar_carta_mini&quot; = 1 and &quot;rotular_carta_mini&quot; = 1">
+      <rule description="Massa Dagua" key="{b5645963-c3b8-4e99-9be7-d5792f027699}" active="0" filter="&quot;situacao_em_poligono&quot; in (2,3) and &quot;visivel&quot; = 1">
         <settings calloutType="simple">
           <text-style fontFamily="Noto Sans" fieldName="texto_edicao" fontLetterSpacing="0" capitalization="1" previewBkgrdColor="255,255,255,255" fontSize="5.5" textOrientation="horizontal" fontItalic="1" multilineHeight="1" namedStyle="Condensed Italic" fontWeight="50" fontKerning="1" fontWordSpacing="0" fontUnderline="0" fontSizeMapUnitScale="3x:0,0,0,0,0,0" textOpacity="1" isExpression="0" textColor="255,255,255,255" fontSizeUnit="Point" allowHtml="0" fontStrikeout="0" blendMode="0" useSubstitutions="0" legendString="Aa">
             <families/>

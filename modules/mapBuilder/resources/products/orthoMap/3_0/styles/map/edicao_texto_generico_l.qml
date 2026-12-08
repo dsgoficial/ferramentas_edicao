@@ -249,7 +249,7 @@
                 </Option>
                 <Option type="Map" name="MultiLineAlignment">
                   <Option value="true" type="bool" name="active"/>
-                  <Option value="coalesce( &quot;justificativa_txt&quot; , 'Left')" type="QString" name="expression"/>
+                  <Option value="'Left'" type="QString" name="expression"/>
                   <Option value="3" type="int" name="type"/>
                 </Option>
                 <Option type="Map" name="PositionX">

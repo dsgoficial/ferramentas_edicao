@@ -108,9 +108,8 @@ class OrthoMapBuilder(IMapBuilder, MapBuilderUtils):
             return [
                 x for x in mapLayers if x.get("table") == "edicao_articulacao_imagem_a"
             ]
-        _complementarClasses = set(jsonData.get("classes_complementares", list()))
-        _toDisplay = defaults.orthoMandatoryClasses.union(
-            defaults.orthoOptionalClasses.intersection(_complementarClasses)
+        _toDisplay = defaults.orthoClassesToDisplay(
+            jsonData.get("classes_complementares", list())
         )
         layersToDisplay = [x for x in mapLayers if x.get("table") in _toDisplay]
         if mapType == "map":
@@ -129,25 +128,18 @@ class OrthoMapBuilder(IMapBuilder, MapBuilderUtils):
                     0, {"table": "llp_limite_legal_l", "schema": "edgv"}
                 )
 
-            if "llp_area_pub_militar_a" in _toDisplay:
+            # Topo 2.0: a linha das áreas especiais (terra indígena, quilombola,
+            # assentamento, unidade de conservação, área militar) é uma classe
+            # só, com o símbolo escolhido pelo tipo no estilo.
+            if "llp_limite_especial_a" in _toDisplay:
                 layersToDisplay.insert(
-                    0, {"table": "edicao_area_pub_militar_l", "schema": "edgv"}
-                )
-
-            if "llp_terra_indigena_a" in _toDisplay:
-                layersToDisplay.insert(
-                    0, {"table": "edicao_terra_indigena_l", "schema": "edgv"}
-                )
-
-            if "llp_unidade_conservacao_a" in _toDisplay:
-                layersToDisplay.insert(
-                    0, {"table": "edicao_unidade_conservacao_l", "schema": "edgv"}
+                    0, {"table": "edicao_limite_especial_l", "schema": "edgv"}
                 )
 
         # As camadas de linha/símbolo acima entram via insert(0, ...) apenas para
         # serem INCLUÍDAS (não estão no filtro _toDisplay), mas o topo fixo ignora a
         # posição delas no camadas.json e faz, p.ex., llp_limite_legal_l e
-        # edicao_area_pub_militar_l renderizarem por cima do grid. Reordena pela ordem
+        # edicao_limite_especial_l renderizarem por cima do grid. Reordena pela ordem
         # do camadas.json (mapLayers); o que não estiver no json mantém o topo (-1).
         order = {x.get("table"): i for i, x in enumerate(mapLayers)}
         layersToDisplay.sort(key=lambda x: order.get(x.get("table"), -1))

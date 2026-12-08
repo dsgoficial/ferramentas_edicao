@@ -1,5 +1,26 @@
 # CHANGELOG
 
+## 2.5.1
+
+A Carta Ortoimagem (produto 3.0, pasta orthoMap/3_0) passa a ser editada num banco EDGV Topo 2.0, o mesmo modelo da topográfica: a EDGV Orto 3.0 deixou de existir (decisão do chefe da DGEO de 2026-12-07). O banco da carta é a Topo 2.0 cortada pelo SAP 3.0 com o mapa conversao_pg-edgv-topo20_pg-edgv-topo20-carta-orto.json do repositório de modelagens. A pasta orthoMap/3_0 segue: "3.0" é a versão do produto que o SAP 3.0 manda em versao_produto, não a do modelo.
+
+Mudança de comportamento (Carta Ortoimagem):
+- Classes da Orto 3.0 trocadas pelas da Topo 2.0, com o tipo escolhendo o símbolo: llp_terra_indigena_a, llp_unidade_conservacao_a e llp_area_pub_militar_a viram llp_limite_especial_a (terra indígena 2, unidade de conservação 5 e 24 a 35, área militar 36, e entram o território quilombola 3 e o assentamento rural 4); edicao_terra_indigena_l, edicao_unidade_conservacao_l e edicao_area_pub_militar_l viram edicao_limite_especial_l, com um símbolo por tipo; llp_aglomerado_rural_p (tipos 5 a 7) e llp_nome_local_p (tipo 8) viram tipos de llp_localidade_p, que rotula também a aldeia indígena (9) e a comunidade quilombola (10). O bairro (11) segue fora.
+- Saem do produto o terreno sujeito a inundação e o obstáculo vertical, com os estilos, a legenda e as máscaras deles.
+- classes_complementares com os nomes da Orto 3.0 (o catálogo "Padrão DSG" do SAP 3.0 ainda os manda) são traduzidas para a classe da Topo 2.0 (orthoLegacyClassAliases em config/configDefaults.py).
+- Legenda: llp_limite_especial_a imprime área militar, terra indígena, unidade de conservação, território quilombola e assentamento rural; llp_localidade_p imprime também aglomerado rural e nome local.
+- "Configura Sobreposição de Linhas Carta Orto": um par só, llp_limite_especial_a para edicao_limite_especial_l, dissolvido por tipo e nome, com o tipo copiado para a linha.
+- "Altera Atributos Carta Orto": a drenagem sem nome e a via que não é federal nem estadual, que o corte do produto traz só por carregarem limite, ficam com visivel = 2 e não se desenham nem contam na sobreposição; antes a rotina forçava visivel = 1. A estação de energia nuclear (410) e de biomassa (411) ganham texto.
+- Ferramenta de rótulo aproximado: a Carta Ortoimagem usa as mesmas camadas da topográfica (llp_limite_legal_l e edicao_limite_especial_l).
+- Modo SAP: a conferência do modelo aceita a Carta Ortoimagem sobre a EDGV Topo 2.0 e recusa a que vem de base com outra modelagem; antes recusava a Topo 2.0 e exigia "orto" no nome do modelo.
+
+Correção de bug (Carta Ortoimagem, achados conferindo cada estilo contra o master file da Topo 2.0):
+- llp_limite_legal_l filtrava por visivel, que a Topo 2.0 não tem nessa classe: nenhum limite internacional (tipo 1) ou estadual (tipo 2) se desenhava.
+- cobter_massa_dagua_a filtrava por apresentar_simbologia, que a Topo 2.0 não tem: nenhuma massa d'água se desenhava. Passa a ter um símbolo só, o que a rotina de preparo já escolhia.
+- elemnat_ponto_cotado_p e edicao_texto_generico_l liam justificativa_txt para a âncora do rótulo: passam a ler ancora_horizontal, como a topográfica, e o texto genérico fica à esquerda.
+- Diagrama de elevação: os rótulos e o renderizador liam rotular_carta_mini e simbolizar_carta_mini, que não existem; a drenagem oculta (visivel = 2) deixa de entrar no diagrama.
+- A estação de energia filtrava só os tipos 405 a 409 e 498; entram 410 e 411.
+
 ## 2.5.0
 
 Absorve a 2.4.0, que não foi publicada: a leitura pelo SAP 3.0 passa a ser um dos dois modos, e o modo banco da 2.3.x volta (decisão do chefe da DGEO de 2026-12-05).

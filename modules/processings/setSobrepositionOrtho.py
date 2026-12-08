@@ -2,8 +2,8 @@
 from qgis.core import (
     QgsFeature,
     QgsProcessing,
-    QgsProcessingException,
     QgsProcessingMultiStepFeedback,
+    QgsProcessingOutputNumber,
     QgsProcessingParameterVectorLayer,
 )
 
@@ -11,72 +11,47 @@ from .baseSobreposition import BaseSobreposition
 
 
 class SetSobrepositionOrtho(BaseSobreposition):
+    """Sobreposição das linhas de limite especial da carta ortoimagem.
+
+    Desde 2026-12-07 a carta ortoimagem é editada na EDGV Topo 2.0: terra
+    indígena (2), território quilombola (3), assentamento rural (4), unidade de
+    conservação (5, 24 a 35) e área militar (36) são tipos de
+    llp_limite_especial_a, e a linha de cada um vai para edicao_limite_especial_l
+    com o mesmo tipo, que escolhe o símbolo no estilo da carta.
+    """
+
     INPUT_MOLDURA = "INPUT_MOLDURA"
-    INPUT_LAYER_SOBREPOSITION_MIL = "INPUT_LAYER_SOBREPOSITION_MIL"
-    INPUT_LAYER_SOBREPOSITION_IND = "INPUT_LAYER_SOBREPOSITION_IND"
-    INPUT_LAYER_SOBREPOSITION_CON = "INPUT_LAYER_SOBREPOSITION_CON"
-    INPUT_POLYGON_MIL = "INPUT_POLYGON_MIL"
-    INPUT_POLYGON_IND = "INPUT_POLYGON_IND"
-    INPUT_POLYGON_CON = "INPUT_POLYGON_CON"
+    INPUT_LAYER_SOBREPOSITION = "INPUT_LAYER_SOBREPOSITION"
+    INPUT_POLYGON = "INPUT_POLYGON"
     INPUT_LAYER_TO_CHECK_DRE = "INPUT_LAYER_TO_CHECK_DRE"
     INPUT_LAYER_TO_CHECK_VIA = "INPUT_LAYER_TO_CHECK_VIA"
     INPUT_LAYER_TO_CHECK_FER = "INPUT_LAYER_TO_CHECK_FER"
+    SOBREPOSTOS = "SOBREPOSTOS"
+    NAO_SOBREPOSTOS = "NAO_SOBREPOSTOS"
 
     def initAlgorithm(self, config=None):
         self.addParameter(
             QgsProcessingParameterVectorLayer(
                 self.INPUT_MOLDURA,
-                self.tr("Selecionar camada de edição de área pública militar linha"),
+                self.tr("Selecionar camada de moldura"),
                 [QgsProcessing.TypeVectorPolygon],
                 defaultValue="aux_moldura_a",
             )
         )
         self.addParameter(
             QgsProcessingParameterVectorLayer(
-                self.INPUT_LAYER_SOBREPOSITION_MIL,
-                self.tr("Selecionar camada de edição de área pública militar linha"),
+                self.INPUT_LAYER_SOBREPOSITION,
+                self.tr("Selecionar camada de edição de limite especial linha"),
                 [QgsProcessing.TypeVectorLine],
-                defaultValue="edicao_area_pub_militar_l",
+                defaultValue="edicao_limite_especial_l",
             )
         )
         self.addParameter(
             QgsProcessingParameterVectorLayer(
-                self.INPUT_LAYER_SOBREPOSITION_IND,
-                self.tr("Selecionar camada de edição terra indígena linha"),
-                [QgsProcessing.TypeVectorLine],
-                defaultValue="edicao_terra_indigena_l",
-            )
-        )
-        self.addParameter(
-            QgsProcessingParameterVectorLayer(
-                self.INPUT_LAYER_SOBREPOSITION_CON,
-                self.tr("Selecionar camada de edição de unidade de conservação linha"),
-                [QgsProcessing.TypeVectorLine],
-                defaultValue="edicao_unidade_conservacao_l",
-            )
-        )
-        self.addParameter(
-            QgsProcessingParameterVectorLayer(
-                self.INPUT_POLYGON_MIL,
-                self.tr("Selecionar camada de area publica militar área"),
+                self.INPUT_POLYGON,
+                self.tr("Selecionar camada de limite especial área"),
                 [QgsProcessing.TypeVectorPolygon],
-                defaultValue="llp_area_pub_militar_a",
-            )
-        )
-        self.addParameter(
-            QgsProcessingParameterVectorLayer(
-                self.INPUT_POLYGON_IND,
-                self.tr("Selecionar camada de terra indigena área"),
-                [QgsProcessing.TypeVectorPolygon],
-                defaultValue="llp_terra_indigena_a",
-            )
-        )
-        self.addParameter(
-            QgsProcessingParameterVectorLayer(
-                self.INPUT_POLYGON_CON,
-                self.tr("Selecionar camada de unidade de conservacao área"),
-                [QgsProcessing.TypeVectorPolygon],
-                defaultValue="llp_unidade_conservacao_a",
+                defaultValue="llp_limite_especial_a",
             )
         )
         self.addParameter(
@@ -103,31 +78,27 @@ class SetSobrepositionOrtho(BaseSobreposition):
                 defaultValue="infra_ferrovia_l",
             )
         )
+        self.addOutput(
+            QgsProcessingOutputNumber(
+                self.SOBREPOSTOS, self.tr("Trechos sobrepostos (1)")
+            )
+        )
+        self.addOutput(
+            QgsProcessingOutputNumber(
+                self.NAO_SOBREPOSTOS, self.tr("Trechos não sobrepostos (2)")
+            )
+        )
 
     def processAlgorithm(self, parameters, context, feedback):
         layer_moldura = self.parameterAsVectorLayer(
             parameters, self.INPUT_MOLDURA, context
         )
-        layer_mil = self.parameterAsVectorLayer(
-            parameters, self.INPUT_LAYER_SOBREPOSITION_MIL, context
+        edit_layer = self.parameterAsVectorLayer(
+            parameters, self.INPUT_LAYER_SOBREPOSITION, context
         )
-        layer_ind = self.parameterAsVectorLayer(
-            parameters, self.INPUT_LAYER_SOBREPOSITION_IND, context
+        polygon_layer = self.parameterAsVectorLayer(
+            parameters, self.INPUT_POLYGON, context
         )
-        layer_con = self.parameterAsVectorLayer(
-            parameters, self.INPUT_LAYER_SOBREPOSITION_CON, context
-        )
-        layers_sobreposition_list = [layer_mil, layer_ind, layer_con]
-        layer_pol_mil = self.parameterAsVectorLayer(
-            parameters, self.INPUT_POLYGON_MIL, context
-        )
-        layer_pol_ind = self.parameterAsVectorLayer(
-            parameters, self.INPUT_POLYGON_IND, context
-        )
-        layer_pol_con = self.parameterAsVectorLayer(
-            parameters, self.INPUT_POLYGON_CON, context
-        )
-        polygons_layers = [layer_pol_mil, layer_pol_ind, layer_pol_con]
         layer_dre = self.parameterAsVectorLayer(
             parameters, self.INPUT_LAYER_TO_CHECK_DRE, context
         )
@@ -138,99 +109,83 @@ class SetSobrepositionOrtho(BaseSobreposition):
             parameters, self.INPUT_LAYER_TO_CHECK_FER, context
         )
 
-        multiStepFeedback = QgsProcessingMultiStepFeedback(
-            1 + len(polygons_layers), feedback
-        )
+        multiStepFeedback = QgsProcessingMultiStepFeedback(3, feedback)
         multiStepFeedback.setCurrentStep(0)
         multiStepFeedback.pushInfo(self.tr("Preparando referências"))
+        # Só a referência visível conta: a drenagem e a via que o corte do
+        # produto trouxe só por carregar limite chegam ocultas (visivel = 2) e
+        # não se desenham, então o limite sobre elas não é sobreposto.
         merged = self.filterAndMergeLayers(
             layer_dre, layer_via, layer_fer, context, multiStepFeedback
         )
         self.runCreateSpatialIndex(merged, context, multiStepFeedback)
-
-        layer_map_dict = {
-            "llp_area_pub_militar_a": "edicao_area_pub_militar_l",
-            "llp_terra_indigena_a": "edicao_terra_indigena_l",
-            "llp_unidade_conservacao_a": "edicao_unidade_conservacao_l",
-        }
-        edit_layer_dict = {lyr.name(): lyr for lyr in layers_sobreposition_list}
-
         moldura_linha = self.prepareMolduraLine(
             layer_moldura, context, multiStepFeedback
         )
+        if multiStepFeedback.isCanceled():
+            return {self.SOBREPOSTOS: 0, self.NAO_SOBREPOSTOS: 0}
 
-        for step, polygon_layer in enumerate(polygons_layers, start=1):
-            if multiStepFeedback.isCanceled():
-                return {}
-            multiStepFeedback.setCurrentStep(step)
-            multiStepFeedback.pushInfo(
-                self.tr("Processando {0}").format(polygon_layer.name())
-            )
-            editName = layer_map_dict.get(polygon_layer.name())
-            if editName is None or editName not in edit_layer_dict:
-                raise QgsProcessingException(
-                    self.tr(
-                        "Sem correspondência entre a camada de polígonos '{0}' e "
-                        "uma camada de edição (esperado: {1})."
-                    ).format(polygon_layer.name(), layer_map_dict)
-                )
-            dissolved_polygon_layer = self.runDissolve(
-                polygon_layer, context=context, feedback=multiStepFeedback
-            )
-            line_layer = self.runPolyToLine(
-                dissolved_polygon_layer, context, multiStepFeedback
-            )
-            line_layer_diff = self.runDifference(
-                line_layer, moldura_linha, context, multiStepFeedback
-            )
-            polygon_boundary_layer = edit_layer_dict[editName]
+        multiStepFeedback.setCurrentStep(1)
+        multiStepFeedback.pushInfo(
+            self.tr("Processando {0}").format(polygon_layer.name())
+        )
+        # Dissolve por tipo e nome: cada tipo vira linha própria, como cada
+        # classe da Orto 3.0 virava, e o tipo da linha é o do polígono.
+        dissolved_polygon_layer = self.runDissolve(
+            polygon_layer,
+            fields=["tipo", "nome"],
+            context=context,
+            feedback=multiStepFeedback,
+        )
+        line_layer = self.runPolyToLine(
+            dissolved_polygon_layer, context, multiStepFeedback
+        )
+        line_layer_diff = self.runDifference(
+            line_layer, moldura_linha, context, multiStepFeedback
+        )
+        intersect = self.runIntersect(
+            line_layer_diff, merged, context, multiStepFeedback
+        )
+        difference = self.runDifference(
+            line_layer_diff, merged, context, multiStepFeedback
+        )
+        if multiStepFeedback.isCanceled():
+            return {self.SOBREPOSTOS: 0, self.NAO_SOBREPOSTOS: 0}
 
-            intersect = self.runIntersect(
-                line_layer_diff, merged, context, multiStepFeedback
+        multiStepFeedback.setCurrentStep(2)
+        multiStepFeedback.pushInfo(self.tr("Gravando saída"))
+        newFeats = self.buildNewFeaturesFromLayer(edit_layer, intersect, sobreposto=1)
+        nSobrepostos = len(newFeats)
+        newFeats += self.buildNewFeaturesFromLayer(
+            edit_layer, difference, sobreposto=2
+        )
+        # Reescreve a camada de edição (reexecutar não duplica as linhas)
+        self.rewriteLayer(edit_layer, newFeats, "Configurando sobreposição")
+        multiStepFeedback.pushInfo(
+            self.tr("{0}: sobrepostos {1} | não sobrepostos {2}").format(
+                edit_layer.name(), nSobrepostos, len(newFeats) - nSobrepostos
             )
-            difference = self.runDifference(
-                line_layer_diff, merged, context, multiStepFeedback
-            )
-            newFeats = self.buildNewFeaturesFromLayer(
-                polygon_boundary_layer, intersect, polygon_layer.name(), sobreposto=1
-            )
-            nSobrepostos = len(newFeats)
-            newFeats += self.buildNewFeaturesFromLayer(
-                polygon_boundary_layer, difference, polygon_layer.name(), sobreposto=2
-            )
-            # Reescreve a camada de edição (antes o processing so ADICIONAVA —
-            # reexecutar duplicava todas as linhas)
-            self.rewriteLayer(
-                polygon_boundary_layer, newFeats, "Configurando sobreposição"
-            )
-            multiStepFeedback.pushInfo(
-                self.tr(
-                    "{0}: sobrepostos {1} | não sobrepostos {2}"
-                ).format(editName, nSobrepostos, len(newFeats) - nSobrepostos)
-            )
+        )
+        return {
+            self.SOBREPOSTOS: nSobrepostos,
+            self.NAO_SOBREPOSTOS: len(newFeats) - nSobrepostos,
+        }
 
-        return {}
-
-    def buildNewFeaturesFromLayer(
-        self, polygon_boundary_layer, layer, layer_name, sobreposto
-    ):
+    def buildNewFeaturesFromLayer(self, edit_layer, layer, sobreposto):
         return [
-            self.createNewFeat(
-                polygon_boundary_layer, feature, layer_name, sobreposto=sobreposto
-            )
+            self.createNewFeat(edit_layer, feature, sobreposto=sobreposto)
             for feature in layer.getFeatures()
         ]
 
-    def createNewFeat(self, polygon_boundary_layer, feature, layer_name, sobreposto=1):
-        feat = QgsFeature(polygon_boundary_layer.fields())
+    def createNewFeat(self, edit_layer, feature, sobreposto=1):
+        feat = QgsFeature(edit_layer.fields())
         feat["sobreposto"] = sobreposto
         feat.setGeometry(feature.geometry())
+        feat["tipo"] = feature["tipo"]
         feat["geometria_aproximada"] = feature["geometria_aproximada"]
         feat["nome"] = feature["nome"]
         feat["exibir_rotulo_aproximado"] = 1
         feat["visivel"] = 1
-        if layer_name == "llp_unidade_conservacao_a":
-            feat["tipo"] = feature["tipo"]
         return feat
 
     def createInstance(self):
