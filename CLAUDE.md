@@ -4,7 +4,7 @@
 
 Plugin QGIS para edição e geração de cartas topográficas e ortoimagens seguindo normas cartográficas brasileiras. Desenvolvido pelo 1º CGEO (Exército Brasileiro).
 
-- **Versão atual:** 2.5.2 (dois modos de exportação, banco e SAP 3.0; a Carta Ortoimagem lê a EDGV Topo 2.0)
+- **Versão atual:** 2.5.3 (dois modos de exportação, banco e SAP 3.0; a Carta Ortoimagem lê a EDGV Topo 2.0)
 - **QGIS mínimo:** 4.0 (Qt6)
 - **Repositório:** https://github.com/dsgoficial/ferramentas_edicao
 - **Branches vivas:** `sap3` (esta, o plugin do SAP 3.0, 2.5.x) e `qgis4` (a produção do SAP 2.3.5, 2.3.x). A `master` é legada: não recebe trabalho. A `sap3` substitui a `qgis4` no lançamento do SAP 3.0; até lá as duas convivem. Confira por `git ls-remote --heads origin`.
@@ -82,7 +82,7 @@ black .
 
 ## Notas Importantes
 
-- Testes: `ferramentas_edicao_cli/tests` (unittest, sem QGIS) e as provas em `tests/sap/` (`prova_fonte_sap.py`, `prova_dois_modos.py`), scripts que rodam no `python-qgis.bat` do QGIS 4 offscreen contra o servidor falso do SAP Operador e saem com código 1 na falha; `tests/prova_sobreposicao_simbolos.py` roda o "Verifica Sobreposição de Símbolos" pelo provedor, com as camadas do banco de edição em memória
+- Testes: `ferramentas_edicao_cli/tests` (unittest, sem QGIS) e as provas em `tests/sap/` (`prova_fonte_sap.py`, `prova_dois_modos.py`), scripts que rodam no `python-qgis.bat` do QGIS 4 offscreen contra o servidor falso do SAP Operador e saem com código 1 na falha; `tests/prova_sobreposicao_simbolos.py` roda o "Verifica Sobreposição de Símbolos" pelo provedor, com as camadas do banco de edição em memória; `tests/prova_rotacao_edificacoes.py` roda o "Definir rotação de edificações" pelo provedor, com camadas de memória em EPSG:4674
 - Sem CI/CD configurado
 - Recursos incluem limites municipais IBGE 2025, estilos QML, templates QPT
 - O plugin é instalado diretamente no diretório de plugins do QGIS

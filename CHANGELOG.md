@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## 2.5.3
+
+O mesmo conserto da 2.3.20 da branch qgis4 (o defineBuildingRotation.py é igual nas duas).
+
+Correção de bug ("Definir rotação de edificações", definebuildingrotation):
+- No banco em EPSG:4674, a edificação a menos de cerca de 11 m da via gravava simb_rot 180, qualquer que fosse a direção da via. O ponto da via mais próximo vinha do QgsGeometryUtils.closestPoint, que trata como ponto sobre o segmento toda distância ao quadrado até 1e-8 (o épsilon padrão do QGIS) e devolve a própria edificação; em graus isso é 1e-4 grau, cerca de 11 m, e o azimute da edificação até ela mesma dava 0. O ponto mais próximo passa a sair do closestSegmentWithContext sem épsilon, e a rotação volta a ser a normal da via apontando para a edificação em qualquer distância dentro da tolerância.
+- A edificação sobre a via (a menos de 1 mm) também gravava 180: passa a receber a normal do segmento mais próximo.
+- A edificação a 12 m ou mais da via, e a fora da tolerância, saem como antes.
+- tests/prova_rotacao_edificacoes.py: o algoritmo de verdade, pelo provedor, no QGIS 4 sem interface, com camadas de memória em EPSG:4674 como o banco, vias a 0, 45, 90 e 135 graus a -15,8, -33 e -2 de latitude e edificações de 0 a 60 m; reprova o código da 2.5.2 em 59 das 132 conferências.
+
 ## 2.5.2
 
 O mesmo conserto da 2.3.19 da branch qgis4 (o verifySymbolOverlap.py é igual nas duas).

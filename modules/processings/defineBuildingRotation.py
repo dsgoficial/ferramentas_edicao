@@ -161,8 +161,11 @@ class DefineBuildingRotation(QgsProcessingAlgorithm):
             distance = d.convertLengthMeasurement(
                 toleranceMeters, Qgis.DistanceUnit.Degrees
             )
+            # abaixo de 1 mm a edificação está sobre a referência
+            onLine = d.convertLengthMeasurement(0.001, Qgis.DistanceUnit.Degrees)
         else:
             distance = toleranceMeters
+            onLine = 0.001
 
         # Ordem = PRIORIDADE cartográfica: a edificação orienta-se à rodovia
         # se houver uma na tolerância; senão ferrovia; e assim por diante.
@@ -216,10 +219,10 @@ class DefineBuildingRotation(QgsProcessingAlgorithm):
             if nearestGeometry is None:
                 nNoReference += 1
                 continue
-            projectedPoint = core.QgsGeometryUtils.closestPoint(
-                nearestGeometry.constGet(), point
-            )
-            angle = point.azimuth(projectedPoint) + 180
+            angle = self.rotationAngle(nearestGeometry, point, onLine)
+            if angle is None:
+                nNoReference += 1
+                continue
             rotations[pointFeature.id()] = angle
             feedback.setProgress(current * stepSize)
 
@@ -235,6 +238,36 @@ class DefineBuildingRotation(QgsProcessingAlgorithm):
             ).format(len(rotations), toleranceMeters, nNoReference)
         )
         return {self.ROTATED: len(rotations), self.NO_REFERENCE: nNoReference}
+
+    def rotationAngle(self, geometry, point, onLine):
+        """Azimute, no plano do CRS da camada, do ponto da referência mais
+        próximo até a edificação, em (0, 360]: a normal da referência apontando
+        para o lado da edificação.
+
+        O ponto mais próximo sai do closestSegmentWithContext com épsilon 0. O
+        QgsGeometryUtils.closestPoint, usado antes, chama o closestSegment com o
+        épsilon padrão (Qgis.DEFAULT_SEGMENT_EPSILON, 1e-8), que o sqrDistToLine
+        compara com a distância AO QUADRADO: abaixo de 1e-4 unidade do CRS ele
+        devolve o próprio ponto. Em graus isso é cerca de 11 m, o azimute do
+        ponto até ele mesmo dava 0, e a edificação perto da via gravava 180
+        qualquer que fosse a direção da via.
+
+        A menos de onLine (1 mm) a edificação está sobre a referência e a
+        direção até o ponto mais próximo não existe: vale a normal do segmento
+        mais próximo, para o lado em que a edificação está, ou a da direita se
+        ela está exatamente em cima. Devolve None se a busca falha."""
+        pointXY = core.QgsPointXY(point.x(), point.y())
+        sqrDist, closest, afterVertex, leftOf = geometry.closestSegmentWithContext(
+            pointXY, 0.0
+        )
+        if sqrDist < 0:
+            return None
+        if sqrDist > onLine * onLine:
+            return point.azimuth(core.QgsPoint(closest.x(), closest.y())) + 180
+        before = geometry.vertexAt(afterVertex - 1)
+        after = geometry.vertexAt(afterVertex)
+        angle = (before.azimuth(after) + (-90 if leftOf < 0 else 90)) % 360
+        return angle if angle > 0 else 360.0
 
     def getNearestGeometry(self, distance, pointGeometry):
         """Geometria mais próxima dentro da tolerância, respeitando a ordem
