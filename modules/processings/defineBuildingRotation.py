@@ -17,11 +17,11 @@
 """
 
 from qgis.PyQt.QtCore import QCoreApplication
+from qgis.PyQt.QtGui import QTransform
 from qgis.core import (
     Qgis,
     QgsCoordinateReferenceSystem,
     QgsCoordinateTransform,
-    QgsCoordinateTransformContext,
     QgsDistanceArea,
     QgsFeatureRequest,
     QgsGeometry,
@@ -35,6 +35,7 @@ from qgis.core import (
 from qgis import core
 
 from ...Help.algorithmHelpCreator import HTMLHelpCreator as help
+from ..utmEpsg import cartaUtmEpsg
 
 
 class DefineBuildingRotation(QgsProcessingAlgorithm):
@@ -151,21 +152,31 @@ class DefineBuildingRotation(QgsProcessingAlgorithm):
             parameters, self.INPUT_MIN_DIST, context
         )
 
-        # metros no terreno -> unidade do CRS da camada de edificações
+        # Em CRS geográfico a tolerância é medida em metros no elipsoide (ver
+        # localMetricFrame e getNearestGeometry): o fator fixo de grau do
+        # EPSG:3857 (111.319 m), medido em grau euclidiano, encurtava a
+        # tolerância leste-oeste para cerca de 50 m x cos(latitude), 42,0 m a -33.
+        # Em CRS geográfico o ângulo também não sai do plano lat/long: a carta
+        # é desenhada no UTM do fuso e o estilo gira o símbolo pelo simb_rot a
+        # partir do norte da quadrícula; o ângulo sai no UTM da carta (ver
+        # cartaTransform). Em CRS projetado nada muda.
+        self.ellipsoidMeasure = None
+        self.buildingsCrs = buildingsLyr.crs()
+        self.transformContext = context.transformContext()
+        self.cartaTransforms = {}
         if buildingsLyr.crs().isGeographic():
-            d = QgsDistanceArea()
-            d.setSourceCrs(
-                QgsCoordinateReferenceSystem("EPSG:3857"),
-                QgsCoordinateTransformContext(),
+            self.ellipsoidMeasure = QgsDistanceArea()
+            self.ellipsoidMeasure.setSourceCrs(
+                buildingsLyr.crs(), context.transformContext()
             )
-            distance = d.convertLengthMeasurement(
-                toleranceMeters, Qgis.DistanceUnit.Degrees
-            )
-            # abaixo de 1 mm a edificação está sobre a referência
-            onLine = d.convertLengthMeasurement(0.001, Qgis.DistanceUnit.Degrees)
-        else:
-            distance = toleranceMeters
-            onLine = 0.001
+            if not self.ellipsoidMeasure.setEllipsoid(
+                buildingsLyr.crs().ellipsoidAcronym()
+            ):
+                self.ellipsoidMeasure.setEllipsoid("GRS80")
+        # abaixo de 1 mm a edificação está sobre a referência (em metros: no
+        # CRS projetado da camada ou no UTM da carta)
+        onLine = 0.001
+        distance = toleranceMeters
 
         # Ordem = PRIORIDADE cartográfica: a edificação orienta-se à rodovia
         # se houver uma na tolerância; senão ferrovia; e assim por diante.
@@ -219,6 +230,15 @@ class DefineBuildingRotation(QgsProcessingAlgorithm):
             if nearestGeometry is None:
                 nNoReference += 1
                 continue
+            if self.ellipsoidMeasure is not None:
+                # banco geográfico: o ângulo no UTM da carta
+                toCarta = self.cartaTransform(vertex.x(), vertex.y())
+                nearestGeometry = QgsGeometry(nearestGeometry)
+                nearestGeometry.transform(toCarta)
+                pointCarta = toCarta.transform(
+                    core.QgsPointXY(vertex.x(), vertex.y())
+                )
+                point = core.QgsPoint(pointCarta.x(), pointCarta.y())
             angle = self.rotationAngle(nearestGeometry, point, onLine)
             if angle is None:
                 nNoReference += 1
@@ -239,10 +259,27 @@ class DefineBuildingRotation(QgsProcessingAlgorithm):
         )
         return {self.ROTATED: len(rotations), self.NO_REFERENCE: nNoReference}
 
+    def cartaTransform(self, lon, lat):
+        """Transformação do CRS geográfico da camada para o UTM SIRGAS 2000
+        em que a carta da edificação é desenhada: o fuso e o hemisfério da
+        longitude e da latitude, pela mesma tabela do getEpsg da exportação
+        (modules/utmEpsg.py). Uma por EPSG, guardada."""
+        epsg = cartaUtmEpsg(lon, lat)
+        if epsg not in self.cartaTransforms:
+            self.cartaTransforms[epsg] = QgsCoordinateTransform(
+                self.buildingsCrs,
+                QgsCoordinateReferenceSystem(f"EPSG:{epsg}"),
+                self.transformContext,
+            )
+        return self.cartaTransforms[epsg]
+
     def rotationAngle(self, geometry, point, onLine):
-        """Azimute, no plano do CRS da camada, do ponto da referência mais
-        próximo até a edificação, em (0, 360]: a normal da referência apontando
-        para o lado da edificação.
+        """Azimute do ponto da referência mais próximo até a edificação, em
+        (0, 360]: a normal da referência apontando para o lado da edificação.
+        É o simb_rot: o estilo da carta gira o símbolo por ele, em graus no
+        sentido horário a partir do norte do mapa. O plano é o do CRS da
+        camada quando ele é projetado, e o UTM da carta quando a camada é
+        geográfica (o chamador transforma a geometria e o ponto antes).
 
         O ponto mais próximo sai do closestSegmentWithContext com épsilon 0. O
         QgsGeometryUtils.closestPoint, usado antes, chama o closestSegment com o
@@ -269,12 +306,48 @@ class DefineBuildingRotation(QgsProcessingAlgorithm):
         angle = (before.azimuth(after) + (-90 if leftOf < 0 else 90)) % 360
         return angle if angle > 0 else 360.0
 
+    def localMetricFrame(self, point):
+        """Em CRS geográfico, a transformação afim do grau para metros no
+        elipsoide em torno do ponto (origem no ponto, eixo x para leste e y
+        para norte, com os metros por grau de longitude e de latitude
+        medidos no elipsoide da camada naquela latitude), e esses dois
+        fatores. Até a tolerância (dezenas de metros) o erro é desprezível."""
+        step = 1e-3
+        x, y = point.x(), point.y()
+        kx = (
+            self.ellipsoidMeasure.measureLine(
+                core.QgsPointXY(x - step / 2, y), core.QgsPointXY(x + step / 2, y)
+            )
+            / step
+        )
+        ky = (
+            self.ellipsoidMeasure.measureLine(
+                core.QgsPointXY(x, y - step / 2), core.QgsPointXY(x, y + step / 2)
+            )
+            / step
+        )
+        return QTransform(kx, 0.0, 0.0, ky, -kx * x, -ky * y), kx, ky
+
     def getNearestGeometry(self, distance, pointGeometry):
         """Geometria mais próxima dentro da tolerância, respeitando a ordem
         de prioridade das camadas de referência. Dentro de uma camada, a
-        menor distância vence."""
+        menor distância vence. Em CRS geográfico, a distância e a tolerância
+        são em metros no elipsoide (localMetricFrame); a geometria devolvida
+        fica no CRS da camada de edificações."""
         rect = pointGeometry.boundingBox()
-        rect.grow(distance)
+        toMeters = None
+        if self.ellipsoidMeasure is not None:
+            toMeters, kx, ky = self.localMetricFrame(pointGeometry.asPoint())
+            # a caixa de busca cresce em grau, por eixo, com 1% de folga
+            rect = core.QgsRectangle(
+                rect.xMinimum() - 1.01 * distance / kx,
+                rect.yMinimum() - 1.01 * distance / ky,
+                rect.xMaximum() + 1.01 * distance / kx,
+                rect.yMaximum() + 1.01 * distance / ky,
+            )
+            origin = QgsGeometry.fromPointXY(core.QgsPointXY(0.0, 0.0))
+        else:
+            rect.grow(distance)
         for layer, transform in self.referenceLayers:
             searchRect = rect
             if transform is not None:
@@ -290,7 +363,12 @@ class DefineBuildingRotation(QgsProcessingAlgorithm):
                     continue
                 if transform is not None:
                     geom.transform(transform)
-                distanceFound = pointGeometry.distance(geom)
+                if toMeters is not None:
+                    geomMeters = QgsGeometry(geom)
+                    geomMeters.transform(toMeters)
+                    distanceFound = origin.distance(geomMeters)
+                else:
+                    distanceFound = pointGeometry.distance(geom)
                 if distanceFound > distance:
                     continue
                 if shortestDistance is None or distanceFound < shortestDistance:

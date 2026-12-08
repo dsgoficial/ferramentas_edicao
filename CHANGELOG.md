@@ -1,5 +1,39 @@
 # CHANGELOG
 
+## 2.6.1
+
+Junta numa versão os consertos da 2.3.21 e a mudança da 2.3.22 da branch qgis4: o verifySymbolOverlap.py, o defineBuildingRotation.py, o borderLabelLine.py, o modules/utmEpsg.py, a ajuda dos dois algoritmos e as três provas são iguais nas duas.
+
+Correção de bug ("Verifica Sobreposição de Símbolos", verifysymboloverlap), banco em coordenadas geográficas:
+- A lista de exceções (via com massa d'água, via com drenagem, drenagem com drenagem e as demais) comparava as camadas de entrada, mas os pares a verificar saem das cópias reprojetadas para o EPSG:3857: no banco geográfico nenhuma exceção valia, e a via com a drenagem a menos de uma faixa de símbolo dava flag. As exceções passam a comparar as camadas processadas.
+- A cópia reprojetada saía com o nome "output" (o da saída do processing) e com o estilo padrão: as flags vinham com "output" em camada_1 e camada_2, as regras por nome de camada (caixa d'água, torre de energia, ponto cotado suprimido) não valiam, e o tamanho do símbolo medido era o do marcador padrão de 2 mm, não o do estilo da carta. A cópia passa a levar o nome e o estilo da camada de entrada.
+- O aviso de reprojeção saía duas vezes; sai uma.
+
+Correção de bug ("Verifica Sobreposição de Símbolos"), id inteiro:
+- Com o atributo id inteiro, montar o id da flag (id1 + "_" + id2) dava TypeError, o par de camadas inteiro caía no except com só uma linha de log, e nenhuma flag daquele par saía. O id da flag passa a ser montado em texto.
+- O descarte da feição consigo mesma e do par já visto comparava o atributo id também entre camadas diferentes: com id inteiro, a feição 1 de uma camada e a 1 da outra eram tomadas pela mesma, e o par (1, 2) escondia o (2, 1). O par passa a se identificar pelo id interno de cada camada preparada, e o descarte do simétrico só vale dentro da mesma camada. Com id uuid nada muda.
+- No cancelamento, o cálculo das faixas de símbolo devolvia nada e o passo seguinte quebrava (AttributeError) em vez de encerrar; passa a encerrar a camada e seguir para o cancelamento.
+
+Correção de bug ("Rótulo Fronteira" e "Insere Rótulo de Fronteira"), banco em coordenadas geográficas:
+- O lado do rótulo saía do segmento mais próximo pelo closestSegmentWithContext com o épsilon padrão, que zera a distância de todo segmento a menos de 1e-4 grau (cerca de 11 m): perto de uma dobra do limite, o clique a menos de 11 m dos dois segmentos ficava com o primeiro, e o rótulo saía do lado trocado. A sonda do processing também cai nesse alcance quando o afastamento em metros passa abaixo de 11 m (o padrão de 4,5 mm na escala 1:2.000 dá 9 m). O épsilon passa a 0.
+
+Correção de bug ("Definir rotação de edificações", definebuildingrotation), banco em coordenadas geográficas:
+- A tolerância em metros virava grau pelo fator fixo do EPSG:3857 (111.319 m por grau) e era medida em grau: a leste e a oeste ela encolhia com o cosseno da latitude, e a tolerância padrão de 50 m valia 48,1 m a -15,8 e 42,0 m a -33. A distância passa a ser medida em metros no elipsoide da camada, e a via mais próxima também se escolhe em metros (a -33, a via a 30 m a oeste perdia para a de 34 m ao sul). O ângulo gravado não muda.
+
+Mudança de convenção, por decisão do chefe da DGEO em 2026-12-08 ("Definir rotação de edificações", definebuildingrotation), banco em coordenadas geográficas:
+- O simb_rot era o azimute no plano lat/long, onde o leste-oeste encolhe pelo cosseno da latitude, e a carta é desenhada no UTM SIRGAS 2000 do fuso da folha: o símbolo da edificação saía torto na carta em até 0,3 grau a -2, 1,7 grau a -15,8 e 6,4 grau a -33 (na borda do fuso), zero só nas vias norte-sul e leste-oeste no meridiano central. O ângulo passa a ser medido nesse UTM, com o fuso e o hemisfério da longitude e da latitude da edificação, pela mesma tabela do getEpsg que a exportação aplica ao INOM (a folha de 1:1.000.000 tem os 6 graus do fuso e começa no equador, então a edificação cai no fuso do INOM da sua folha). Rodar o algoritmo de novo regrava o simb_rot das edificações do banco geográfico; no banco projetado nada muda.
+- modules/utmEpsg.py: a tabela fuso e hemisfério para EPSG, igual à do getEpsg (a prova confere as duas, fuso a fuso).
+- Ajuda HTML do algoritmo com a convenção e a tolerância em metros (dizia graus no banco geográfico e dava 0,0001 de exemplo).
+
+Mudança de comportamento, por decisão do chefe da DGEO em 2026-12-08 ("Verifica Sobreposição de Símbolos", verifysymboloverlap), banco em coordenadas geográficas:
+- As camadas eram reprojetadas para o EPSG:3857, cuja unidade vale sec(latitude) metros de projeção por metro de terreno (1,19 a -33): dois símbolos que se sobrepõem na carta ficavam separados, e a área mínima era medida inflada. Passam a ser reprojetadas para o UTM SIRGAS 2000 da carta (o fuso do centro da moldura, pela mesma tabela), e as flags saem nesse UTM. O workflow do DSGTools carrega a camada de flag pelo nome, decide "com flags" pela contagem de feições e a guarda em GeoJSON com o CRS dela, então aceita a flag em qualquer CRS; o SAP Operador instalado no perfil do QGIS 4 não lê camada de flag.
+- Ajuda HTML do algoritmo com a medida no plano da carta e o CRS das flags.
+
+Provas (QGIS 4 sem interface, plugin pelo provedor), contra a 2.6.0:
+- tests/prova_sobreposicao_simbolos.py: 20 casos; reprova a 2.6.0 em 11 (os seis geográficos, os quatro de id inteiro e o cancelamento).
+- tests/prova_lado_rotulo_fronteira.py (nova): 12 casos; reprova a 2.6.0 em 4 (as dobras a -15,8 e a -33).
+- tests/prova_rotacao_edificacoes.py: 235 conferências no ângulo da carta e a tabela de EPSG contra o getEpsg; reprova a 2.6.0 em 192 e na tabela.
+
 ## 2.6.0
 
 Novas funcionalidades:

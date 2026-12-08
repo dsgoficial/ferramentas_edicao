@@ -130,9 +130,17 @@ def buildBorderLabelLine(borderGeom, centerDist, textLenMu, scale, crs,
 
 def sideSignForPoint(lineGeom, point):
     """+1 se o ponto está à ESQUERDA da linha (sentido de digitalização),
-    -1 à direita — mesmo sinal usado pelo offsetCurve."""
+    -1 à direita, o mesmo sinal usado pelo offsetCurve.
+
+    O segmento mais próximo sai do closestSegmentWithContext com épsilon 0:
+    o padrão (1e-8) é comparado com a distância AO QUADRADO, e em grau zera
+    todo segmento a menos de 1e-4 grau (cerca de 11 m). Perto de uma dobra,
+    o ponto a menos de 11 m dos dois segmentos ficava com o PRIMEIRO, e o
+    lado saía trocado."""
     line = _asSingleLine(lineGeom)
-    _sqDist, _closest, afterVertex, _side = line.closestSegmentWithContext(point)
+    _sqDist, _closest, afterVertex, _side = line.closestSegmentWithContext(
+        point, 0.0
+    )
     pts = line.asPolyline()
     i = min(max(afterVertex, 1), len(pts) - 1)
     p1, p2 = pts[i - 1], pts[i]

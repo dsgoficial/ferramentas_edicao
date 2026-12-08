@@ -45,12 +45,14 @@ from qgis.core import (
     QgsFontMarkerSymbolLayer,
     QgsMarkerLineSymbolLayer,
     QgsCoordinateReferenceSystem,
+    QgsCoordinateTransform,
     NULL,
 )
 from DsgTools.core.DSGToolsProcessingAlgs.algRunner import AlgRunner
 from qgis.PyQt.QtCore import QCoreApplication, QMetaType
 
 from ...Help.algorithmHelpCreator import HTMLHelpCreator as help
+from ..utmEpsg import cartaUtmEpsg
 
 
 class VerifySymbolOverlap(QgsProcessingAlgorithm):
@@ -526,6 +528,19 @@ class VerifySymbolOverlap(QgsProcessingAlgorithm):
         projected_layers = []
         geographic_layers_exist = False
         output_crs = None
+        # camada de entrada -> camada que o algoritmo processa (a própria, ou a
+        # cópia reprojetada); a lista de exceções e os pares saem deste mapa
+        processedLayer = {}
+
+        # Banco geográfico: mede no UTM SIRGAS 2000 em que a carta é desenhada
+        # (o fuso da moldura, pela tabela do getEpsg da exportação). O EPSG:3857
+        # usado antes tem a unidade esticada por sec(latitude) (1,19 a -33), e
+        # dois símbolos que se sobrepõem na carta ficavam separados no 3857.
+        cartaCrs = None
+        if any(lyr is not None and lyr.crs().isGeographic() for lyr in layerVars):
+            cartaCrs = self.cartaCrs(
+                frameLyrPre, [lyr for lyr in layerVars if lyr is not None], context
+            )
 
         for layer in layerVars:
             if layer is not None:
@@ -533,36 +548,32 @@ class VerifySymbolOverlap(QgsProcessingAlgorithm):
                 if output_crs is None:
                     output_crs = layer.crs()
 
-                # Check if layer is geographic
-                if layer.crs().isGeographic():
+                if layer in processedLayer:
+                    projected_layer = processedLayer[layer]
+                elif layer.crs().isGeographic():
                     geographic_layers_exist = True
-                    # Reproject to Web Mercator (EPSG:3857)
-                    projected_layer = self.reprojectLayer(
-                        layer, QgsCoordinateReferenceSystem("EPSG:3857"), context
-                    )
-                    projected_layers.append(projected_layer)
-                    allLayers.append(projected_layer)
+                    projected_layer = self.reprojectLayer(layer, cartaCrs, context)
+                    # a cópia reprojetada sai como "output" e com o estilo
+                    # padrão: o nome (nome_camada da flag e regras por camada) e
+                    # o estilo (tamanho do símbolo) vêm da camada de entrada
+                    projected_layer.setName(layer.name())
+                    if layer.renderer() is not None:
+                        projected_layer.setRenderer(layer.renderer().clone())
                 else:
-                    projected_layers.append(layer)
-                    allLayers.append(layer)
+                    projected_layer = layer
+                processedLayer[layer] = projected_layer
+                projected_layers.append(projected_layer)
+                allLayers.append(projected_layer)
 
-        # If any layer was geographic, use EPSG:3857 for output
+        # Com camada geográfica, as flags saem no UTM da carta, onde a área
+        # mínima e a sobreposição foram medidas
         if geographic_layers_exist:
-            output_crs = QgsCoordinateReferenceSystem("EPSG:3857")
-            if feedback:
-                feedback.pushInfo(
-                    self.tr(
-                        "Algumas camadas estavam em coordenadas geográficas. "
-                        "Todas foram reprojetadas para EPSG:3857 (Web Mercator) para processamento."
-                    )
-                )
+            output_crs = cartaCrs
 
         # Reproject frame layer if it exists
         if frameLyrPre:
-            if frameLyrPre.crs().isGeographic():
-                frameLyr = self.reprojectLayer(
-                    frameLyrPre, QgsCoordinateReferenceSystem("EPSG:3857"), context
-                )
+            if frameLyrPre.crs().isGeographic() and cartaCrs is not None:
+                frameLyr = self.reprojectLayer(frameLyrPre, cartaCrs, context)
             else:
                 frameLyr = frameLyrPre
         else:
@@ -591,29 +602,34 @@ class VerifySymbolOverlap(QgsProcessingAlgorithm):
             feedback.pushInfo(
                 self.tr(
                     "Algumas camadas estavam em coordenadas geográficas. "
-                    "Todas foram reprojetadas para EPSG:3857 (Web Mercator) para processamento."
-                )
+                    "Todas foram reprojetadas para o UTM da carta ({0}) para "
+                    "processamento, e as flags saem nele."
+                ).format(cartaCrs.authid())
             )
 
-        # Restore original exceptions using projected layers
+        # Exceções sobre as camadas PROCESSADAS (as reprojetadas, quando a
+        # entrada é geográfica): é delas que saem os pares a verificar
+        def p(layer):
+            return processedLayer.get(layer)
+
         exceptions = [
-            {infra_via_deslocamento_l, cobter_massa_dagua_a},
-            {infra_via_deslocamento_l, infra_via_deslocamento_l},
-            {infra_via_deslocamento_l, edicao_identificador_trecho_rod_p},
-            {infra_via_deslocamento_l, edicao_simb_torre_energia_p},
-            {infra_elemento_viario_l, infra_via_deslocamento_l},
-            {infra_elemento_viario_l, cobter_massa_dagua_a},
-            {infra_elemento_viario_l, infra_ferrovia_l},
-            {infra_elemento_viario_l, elemnat_trecho_drenagem_l},
-            {elemnat_trecho_drenagem_l, infra_via_deslocamento_l},
-            {elemnat_trecho_drenagem_l, cobter_massa_dagua_a},
-            {elemnat_trecho_drenagem_l, infra_ferrovia_l},
-            {elemnat_trecho_drenagem_l, edicao_simb_torre_energia_p},
-            {elemnat_trecho_drenagem_l, elemnat_trecho_drenagem_l},
-            {infra_ferrovia_l, infra_via_deslocamento_l},
-            {infra_ferrovia_l, cobter_massa_dagua_a},
-            {infra_ferrovia_l, edicao_simb_torre_energia_p},
-            {infra_ferrovia_l, infra_ferrovia_l},
+            {p(infra_via_deslocamento_l), p(cobter_massa_dagua_a)},
+            {p(infra_via_deslocamento_l), p(infra_via_deslocamento_l)},
+            {p(infra_via_deslocamento_l), p(edicao_identificador_trecho_rod_p)},
+            {p(infra_via_deslocamento_l), p(edicao_simb_torre_energia_p)},
+            {p(infra_elemento_viario_l), p(infra_via_deslocamento_l)},
+            {p(infra_elemento_viario_l), p(cobter_massa_dagua_a)},
+            {p(infra_elemento_viario_l), p(infra_ferrovia_l)},
+            {p(infra_elemento_viario_l), p(elemnat_trecho_drenagem_l)},
+            {p(elemnat_trecho_drenagem_l), p(infra_via_deslocamento_l)},
+            {p(elemnat_trecho_drenagem_l), p(cobter_massa_dagua_a)},
+            {p(elemnat_trecho_drenagem_l), p(infra_ferrovia_l)},
+            {p(elemnat_trecho_drenagem_l), p(edicao_simb_torre_energia_p)},
+            {p(elemnat_trecho_drenagem_l), p(elemnat_trecho_drenagem_l)},
+            {p(infra_ferrovia_l), p(infra_via_deslocamento_l)},
+            {p(infra_ferrovia_l), p(cobter_massa_dagua_a)},
+            {p(infra_ferrovia_l), p(edicao_simb_torre_energia_p)},
+            {p(infra_ferrovia_l), p(infra_ferrovia_l)},
         ]
 
         layersSet = self.generateLayerSet(projected_layers)
@@ -817,6 +833,9 @@ class VerifySymbolOverlap(QgsProcessingAlgorithm):
         layer_buffered = self.getBufferedLayerWithAttributes(
             layer, layer_orig, scale, context, multiStepFeedback
         )
+        # None = cancelado: o getIntersectionsFeats trata a camada ausente
+        if layer_buffered is None:
+            return None
         if feedback is not None:
             multiStepFeedback.setCurrentStep(3)
         if layerGeomType == QgsWkbTypes.GeometryType.PointGeometry:
@@ -870,7 +889,9 @@ class VerifySymbolOverlap(QgsProcessingAlgorithm):
                 ):
                     toDelete.add(feat[id_field])
             if feedback is not None and feedback.isCanceled():
-                return
+                renderer.stopRender(renderContext)
+                layer_with_id_field.rollBack()
+                return None
             if multiStepFeedback is not None:
                 multiStepFeedback.setProgress(progressStep * step)
             symbolsFeat = renderer.symbolsForFeature(feat, renderContext)
@@ -921,7 +942,9 @@ class VerifySymbolOverlap(QgsProcessingAlgorithm):
                 endCap = 1  # Flat
                 for symbolLyr in symbolFeat.symbolLayers():
                     if feedback is not None and feedback.isCanceled():
-                        return
+                        renderer.stopRender(renderContext)
+                        layer_with_id_field.rollBack()
+                        return None
                     if isinstance(symbolLyr, QgsMarkerLineSymbolLayer):
                         continue
                     offset = symbolLyr.offset()
@@ -1066,20 +1089,26 @@ class VerifySymbolOverlap(QgsProcessingAlgorithm):
                 nSteps = interLayer.featureCount()
                 progressStep = 100 / nSteps if nSteps != 0 else 0
 
-            alreadyVerify = []
+            # O par se identifica pelo new_id (o $id de cada camada preparada),
+            # não pelo atributo id: com id inteiro, o 1 de uma camada e o 1 da
+            # outra são feições diferentes. A feição consigo mesma e o par
+            # simétrico (b, a) só se descartam quando as duas camadas são a mesma.
+            sameLayer = layer1 is layer2
+            alreadyVerify = set()
 
             # Process features
             for step, feat in enumerate(interLayer.getFeatures()):
                 if feedback is not None and feedback.isCanceled():
                     return features
 
-                if {feat["id"], feat["id_2"]} in alreadyVerify:
+                key = (feat["new_id"], feat["new_id_2"])
+                if sameLayer:
+                    if key[0] == key[1]:
+                        continue
+                    key = tuple(sorted(key))
+                if key in alreadyVerify:
                     continue
-
-                alreadyVerify.append({feat["id"], feat["id_2"]})
-
-                if feat["id"] == feat["id_2"]:
-                    continue
+                alreadyVerify.add(key)
 
                 # Get original features
                 feat1_orig = layer1_pre.getFeature(feat["new_id"])
@@ -1107,8 +1136,9 @@ class VerifySymbolOverlap(QgsProcessingAlgorithm):
                 newFeat = QgsFeature(fields)
                 newFeat.setGeometry(intersection)
 
-                id1 = feat["id"] if feat["id"] is not None else "NULL"
-                id2 = feat["id_2"] if feat["id_2"] is not None else "NULL"
+                # id em texto (uuid) ou inteiro: a flag leva os dois como texto
+                id1 = "NULL" if feat["id"] is None or feat["id"] == NULL else str(feat["id"])
+                id2 = "NULL" if feat["id_2"] is None or feat["id_2"] == NULL else str(feat["id_2"])
                 newFeat["id"] = id1 + "_" + id2
                 newFeat["camada_1"] = feat1["nome_camada"]
                 newFeat["camada_2"] = feat2["nome_camada"]
@@ -1200,6 +1230,32 @@ class VerifySymbolOverlap(QgsProcessingAlgorithm):
         return {
             feat for feat in featsToKeep if feat.geometry().intersects(dissolved_geom)
         }
+
+    def cartaCrs(self, frameLyr, layers, context) -> QgsCoordinateReferenceSystem:
+        """UTM SIRGAS 2000 em que a carta é desenhada: o fuso e o hemisfério do
+        centro da moldura (ou, sem moldura com feição, do centro das camadas
+        com feição), pela mesma tabela do getEpsg da exportação, que tira o
+        EPSG do INOM da folha (modules/utmEpsg.py)."""
+        geographic = QgsCoordinateReferenceSystem("EPSG:4674")
+        frameHasFeatures = frameLyr is not None and frameLyr.featureCount() > 0
+        sources = [frameLyr] if frameHasFeatures else layers
+        extent = None
+        for lyr in sources:
+            lyrExtent = lyr.extent()
+            if lyrExtent.isNull() or lyrExtent.isEmpty() or lyr.featureCount() == 0:
+                continue
+            if lyr.crs() != geographic:
+                lyrExtent = QgsCoordinateTransform(
+                    lyr.crs(), geographic, context.transformContext()
+                ).transformBoundingBox(lyrExtent)
+            if extent is None:
+                extent = QgsRectangle(lyrExtent)
+            else:
+                extent.combineExtentWith(lyrExtent)
+        center = extent.center() if extent is not None else QgsPointXY(0, 0)
+        return QgsCoordinateReferenceSystem(
+            f"EPSG:{cartaUtmEpsg(center.x(), center.y())}"
+        )
 
     def reprojectLayer(self, inputLayer, targetCrs, context, feedback=None):
         """
