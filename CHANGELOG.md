@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## 2.5.2
+
+O mesmo conserto da 2.3.19 da branch qgis4 (o verifySymbolOverlap.py é igual nas duas).
+
+Correção de bug ("Verifica Sobreposição de Símbolos", verifysymboloverlap):
+- A carta sem nenhuma sobreposição de símbolo, a rodada limpa, terminava em erro (TypeError) em vez de sair com zero flags: o filtro final devolvia nada quando não havia flag, e o algoritmo iterava esse nada. O mesmo no cancelamento.
+- Com a moldura (o modelo sempre a passa), qualquer sobreposição que não tocasse a moldura derrubava o algoritmo (RuntimeError "Set changed size during iteration"), porque o filtro removia a flag do conjunto que percorria. A flag fora da moldura passa a ser descartada, e a que toca a moldura fica, como a regra já pretendia.
+- A camada de moldura sem feição descartaria todas as flags (o dissolve dela devolve uma geometria nula, que nada intersecta): passa a não filtrar, como a moldura ausente.
+- Sem nenhuma camada de entrada, o algoritmo devolvia None, e o processing recusava o resultado; passa a devolver a saída vazia.
+- tests/prova_sobreposicao_simbolos.py: o algoritmo de verdade, pelo provedor, no QGIS 4 sem interface, com as 26 camadas do banco de edição em memória, moldura e escala 1:25.000; reprova o código da 2.5.1 em cinco dos seis casos.
+
 ## 2.5.1
 
 A Carta Ortoimagem (produto 3.0, pasta orthoMap/3_0) passa a ser editada num banco EDGV Topo 2.0, o mesmo modelo da topográfica: a EDGV Orto 3.0 deixou de existir (decisão do chefe da DGEO de 2026-12-07). O banco da carta é a Topo 2.0 cortada pelo SAP 3.0 com o mapa conversao_pg-edgv-topo20_pg-edgv-topo20-carta-orto.json do repositório de modelagens. A pasta orthoMap/3_0 segue: "3.0" é a versão do produto que o SAP 3.0 manda em versao_produto, não a do modelo.
