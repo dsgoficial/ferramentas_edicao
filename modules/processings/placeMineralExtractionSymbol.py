@@ -42,7 +42,7 @@ from ...Help.algorithmHelpCreator import HTMLHelpCreator as help
 MINERAL_SYMBOL_TYPES = (2, 3)
 
 # Lado do simbolo de extracao mineral nos estilos do produto (mm de carta,
-# SVG ~quadrado de 1.868 mm nos QML topo 2.0 e orto 3.0).
+# SVG ~quadrado de 1.868 mm nos QML das cartas Topografica 2.0 e Ortoimagem 3.0).
 SYMBOL_SIZE_MM = 1.868
 
 

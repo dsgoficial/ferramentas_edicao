@@ -42,7 +42,7 @@ from ...Help.algorithmHelpCreator import HTMLHelpCreator as help
 ENERGY_SYMBOL_TYPES = (1,)
 
 # Lado do simbolo de subestacao nos estilos do produto (mm de carta,
-# SVG de 1.0 mm nos QML topo 2.0 e orto 3.0).
+# SVG de 1.0 mm nos QML das cartas Topografica 2.0 e Ortoimagem 3.0).
 SYMBOL_SIZE_MM = 1.0
 
 # Grupo 18xx do dominio tipo_elemento_energia: subestacoes (1801 transmissao,

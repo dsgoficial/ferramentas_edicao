@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## 2.7.0
+
+A Carta Ortoimagem (produto 3.0, pasta orthoMap/3_0) passa a ter padrão único de classes, amarrado à EDGV Topo 2.0: acabam as classes complementares (decisão do chefe da DGEO de 2026-12-07, levada ao plugin em 2026-12-12). Vale também para a Carta Ortoimagem Militar, que usa o mesmo construtor e a mesma legenda. O SAP 3.0 3.61.0 deixa de mandar classes_complementares e exige esta versão.
+
+Mudança de comportamento (Carta Ortoimagem e Carta Ortoimagem Militar):
+- Toda folha desenha e legenda o mesmo conjunto de classes (ConfigDefaults.orthoClasses), que junta as antigas obrigatórias e opcionais. Antes, as opcionais (curva de nível, pista de pouso, energia, extração mineral, elemento de infraestrutura, elemento hidrográfico, topônimo fisiográfico, ilha, limite especial e limite legal) só entravam quando o JSON as listava em classes_complementares, e a folha sem a lista saía sem elas.
+- O limite legal é a linha llp_limite_legal_l, que entra sempre. Ela só entrava quando o JSON pedia llp_unidade_federacao_a, classe que não existe na Topo 2.0 e servia só de gatilho; a legenda "limite_legal" passa a ser indexada por llp_limite_legal_l no mapClassToLegend.json, nas quatro escalas.
+- As camadas auxiliares do mapa (símbolo da torre de energia, rótulo da cota mestra e linha das áreas especiais) entram sempre, na ordem do camadas.json (ConfigDefaults.orthoAuxiliaryLayers).
+- A chave classes_complementares do JSON é aceita e ignorada, com aviso no log da exportação. Ela saiu do schema (config/jsonStructure.py) e da tradução dos nomes da EDGV Orto 3.0 (orthoLegacyClassAliases, apagado). O validate da ferramentas_edicao_cli acusa a chave como aviso.
+- Formulário "Criar Arquivo JSON": sai o campo "Classes Complementares". A ajuda do campo de versão deixa de chamar a versão do produto de "orto 3.0": as duas cartas leem a EDGV Topo 2.0.
+
 ## 2.6.1
 
 Junta numa versão os consertos da 2.3.21 e a mudança da 2.3.22 da branch qgis4: o verifySymbolOverlap.py, o defineBuildingRotation.py, o borderLabelLine.py, o modules/utmEpsg.py, a ajuda dos dois algoritmos e as três provas são iguais nas duas.

@@ -21,10 +21,13 @@ from typing import Dict, List
 from qgis.core import QgsProject
 
 from ..config.configDefaults import ConfigDefaults
+from ..config.logging_setup import get_logger
 from ..factories.mapBuilderUtils import MapBuilderUtils
 from ..interfaces.iMapBuilder import IMapBuilder
 from ..modules.mapBuilder.components.buildContext import BuildContext
 from ..modules.mapBuilder.factories.componentFactory import ComponentFactory
+
+logger = get_logger(__name__)
 
 
 class OrthoMapBuilder(IMapBuilder, MapBuilderUtils):
@@ -97,7 +100,9 @@ class OrthoMapBuilder(IMapBuilder, MapBuilderUtils):
         defaults: ConfigDefaults,
         mapLayers: List[Dict],
     ):
-        """Filters displayed classes by merging mandatory layers from ConfigDefaults and desired classes from json file.
+        """Filters displayed classes by the fixed class set of ConfigDefaults
+        (orthoClasses, plus orthoAuxiliaryLayers on the map); jsonData no longer
+        changes the result.
         Args:
             mapType: map
             jsonData: dict with json data + other parameters
@@ -108,43 +113,26 @@ class OrthoMapBuilder(IMapBuilder, MapBuilderUtils):
             return [
                 x for x in mapLayers if x.get("table") == "edicao_articulacao_imagem_a"
             ]
-        _toDisplay = defaults.orthoClassesToDisplay(
-            jsonData.get("classes_complementares", list())
-        )
-        layersToDisplay = [x for x in mapLayers if x.get("table") in _toDisplay]
+        # Padrão único (2.7.0): o conjunto fixo de ConfigDefaults.orthoClasses,
+        # mais, no mapa, as camadas auxiliares de símbolo e de linha. A chave
+        # classes_complementares do JSON não muda nada (avisada em warnIgnoredKeys).
+        _toDisplay = set(defaults.orthoClasses)
         if mapType == "map":
-            if "infra_elemento_energia_l" in _toDisplay:
-                layersToDisplay.insert(
-                    0, {"table": "edicao_simb_torre_energia_p", "schema": "edgv"}
-                )
+            _toDisplay.update(defaults.orthoAuxiliaryLayers)
+        # A ordem é a do camadas.json (mapLayers): as camadas saem filtradas dele,
+        # então llp_limite_legal_l e edicao_limite_especial_l ficam abaixo do grid.
+        return [x for x in mapLayers if x.get("table") in _toDisplay]
 
-            if "elemnat_curva_nivel_l" in _toDisplay:
-                layersToDisplay.insert(
-                    0, {"table": "edicao_simb_cota_mestra_l", "schema": "edgv"}
-                )
-
-            if "llp_unidade_federacao_a" in _toDisplay:
-                layersToDisplay.insert(
-                    0, {"table": "llp_limite_legal_l", "schema": "edgv"}
-                )
-
-            # Topo 2.0: a linha das áreas especiais (terra indígena, quilombola,
-            # assentamento, unidade de conservação, área militar) é uma classe
-            # só, com o símbolo escolhido pelo tipo no estilo.
-            if "llp_limite_especial_a" in _toDisplay:
-                layersToDisplay.insert(
-                    0, {"table": "edicao_limite_especial_l", "schema": "edgv"}
-                )
-
-        # As camadas de linha/símbolo acima entram via insert(0, ...) apenas para
-        # serem INCLUÍDAS (não estão no filtro _toDisplay), mas o topo fixo ignora a
-        # posição delas no camadas.json e faz, p.ex., llp_limite_legal_l e
-        # edicao_limite_especial_l renderizarem por cima do grid. Reordena pela ordem
-        # do camadas.json (mapLayers); o que não estiver no json mantém o topo (-1).
-        order = {x.get("table"): i for i, x in enumerate(mapLayers)}
-        layersToDisplay.sort(key=lambda x: order.get(x.get("table"), -1))
-
-        return layersToDisplay
+    @staticmethod
+    def warnIgnoredKeys(jsonData: Dict) -> None:
+        """A chave classes_complementares (JSON antigo e o SAP 3.0 até a 3.60)
+        é aceita e ignorada: a carta usa o padrão único de classes."""
+        if "classes_complementares" in jsonData:
+            logger.warning(
+                "Carta Ortoimagem: a chave classes_complementares do JSON foi "
+                "ignorada. Desde a 2.7.0 a carta desenha o padrão único de classes "
+                "da EDGV Topo 2.0, sem classe complementar."
+            )
 
     def run(self, debugMode: bool = False):
         """Creates the necessary components for the OrthoMap product and populates the composition.
@@ -153,6 +141,7 @@ class OrthoMapBuilder(IMapBuilder, MapBuilderUtils):
         """
         self.layersIdsToBeRemoved = []
         self.groupsToBeRemoved = []
+        self.warnIgnoredKeys(self.data)
         getLayersFromDbLambda = lambda x: self.getLayersFromDB(
             uri=self.conn,
             data=self.data,

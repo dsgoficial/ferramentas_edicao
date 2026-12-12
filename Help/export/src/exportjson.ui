@@ -53,7 +53,7 @@
    <item>
     <widget class="QLabel" name="label_versao">
      <property name="text">
-      <string>Versão do Produto (Opcional) - se vazio, usa a versão ativa do produto (topo 2.0 / orto 3.0 / SARP 1.0). Deve casar a versão escolhida na exportação.</string>
+      <string>Versão do Produto (Opcional) - se vazio, usa a versão ativa do produto (Carta Topográfica 2.0, Carta Ortoimagem 3.0, SARP 1.0; as duas cartas leem a EDGV Topo 2.0). Deve casar a versão escolhida na exportação.</string>
      </property>
     </widget>
    </item>
@@ -431,16 +431,6 @@
       <string>Remover Sensor</string>
      </property>
     </widget>
-   </item>
-   <item>
-    <widget class="QLabel" name="label_classes_complementares">
-     <property name="text">
-      <string>Classes Complementares (Opcional p/ Ortoimagem) - nomes separados por vírgula</string>
-     </property>
-    </widget>
-   </item>
-   <item>
-    <widget class="QLineEdit" name="input_classes_complementares"/>
    </item>
    <item>
     <widget class="QLabel" name="label_cabecalho">

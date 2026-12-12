@@ -21,7 +21,8 @@ e por isso nao tem tabela aqui).
 """
 
 # Versoes ativas de cada produto (devem acompanhar as ofertadas em standalone.py
-# e no combo de exportacao; hoje topo 2.0 / orto 3.0 / SARP 1.0).
+# e no combo de exportacao; hoje Carta Topografica 2.0, Carta Ortoimagem 3.0 e
+# SARP 1.0). A versao e a do PRODUTO no plugin: as duas cartas leem a EDGV Topo 2.0.
 PRODUCT_VERSIONS = {
     "Carta Topográfica": "2.0",
     "Carta Ortoimagem": "3.0",
@@ -192,7 +193,6 @@ def _build_scn(js, fields, ortho):
     _add(js, "param_diagrama_elevacao", param)
 
     if ortho:
-        _add(js, "classes_complementares", fields.get("classes_complementares") or [])
         _add(js, "imagens", _build_imagens(fields))
 
     _add(js, "banco", _build_banco(fields))
@@ -398,9 +398,9 @@ def validate_fields(fields):
 # Produtos que mostram cada grupo de widgets (usado por apply_product_visibility).
 _IMAGE_WIDGETS = ["imagensTable", "add_imagem_button", "rm_imagem_button", "label_imagens"]
 _SENSOR_WIDGETS = ["sensoresTable", "add_sensor_button", "rm_sensor_button", "label_sensores"]
-# imagens e sensores aparecem na Ortoimagem (e militar) E na OM; classes complementares so na Ortoimagem.
+# imagens e sensores aparecem na Ortoimagem (e militar) E na OM. Classes
+# complementares nao existem desde a 2.7.0: a Carta Ortoimagem tem padrao unico.
 _IMAGE_SENSOR = _IMAGE_WIDGETS + _SENSOR_WIDGETS
-_CLASSES_ONLY = ["input_classes_complementares", "label_classes_complementares"]
 _SCN_ONLY = [
     "input_inom", "label_inom",
     "input_escala", "label_escala",
@@ -506,11 +506,6 @@ def collect_export_form_fields(form):
         "altitude": _widget_text(form, "input_altitude").strip(),
     }
 
-    classes = _widget_text(form, "input_classes_complementares").strip()
-    fields["classes_complementares"] = [
-        c.strip() for c in classes.split(",") if c.strip()
-    ]
-
     banco_rows = _read_table(form, "bancoTable")
     if banco_rows:
         cols = banco_rows[0] + ["", "", ""]
@@ -566,7 +561,6 @@ def apply_product_visibility(form, tipo_produto):
     # Regras gerais de cada produto
     set_visible(_SCN_ONLY, not is_om)
     set_visible(_IMAGE_SENSOR, is_ortho or is_om)
-    set_visible(_CLASSES_ONLY, is_ortho)
     set_visible(_OM_ONLY, is_om)
 
     # Regras específicas da Carta Ortoimagem SARP

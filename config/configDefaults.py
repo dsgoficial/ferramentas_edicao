@@ -108,40 +108,44 @@ class ConfigDefaults:
         / "common"
         / "reproductionRights.qpt"
     )
-    orthoMandatoryClasses: set = field(
-        default_factory=lambda: set(
+    # Carta Ortoimagem 3.0: o PADRÃO ÚNICO de classes, amarrado à EDGV Topo 2.0
+    # (decisão do chefe da DGEO de 2026-12-07, levada ao plugin em 2026-12-12).
+    # Não há classe complementar nem lista pedida no JSON: toda folha desenha e
+    # legenda este conjunto, e a classe vazia no banco de edição só não aparece.
+    # As áreas especiais (terra indígena 2, território quilombola 3, assentamento
+    # rural 4, unidade de conservação 5 e 24 a 35, área militar 36) são tipos de
+    # llp_limite_especial_a, e o aglomerado rural, o nome local, a aldeia e a
+    # comunidade quilombola, tipos de llp_localidade_p. O limite legal é a linha
+    # llp_limite_legal_l: a Topo 2.0 não tem classe de unidade da federação.
+    orthoClasses: frozenset = field(
+        default_factory=lambda: frozenset(
             [
                 "edicao_grid_numerico_p",
                 "edicao_grid_edicao_l",
-                "llp_localidade_p",
-                "infra_via_deslocamento_l",
                 "edicao_identificador_trecho_rod_p",
-                "infra_ferrovia_l",
-                "cobter_massa_dagua_a",
-                "elemnat_trecho_drenagem_l",
-                "llp_area_sem_dados_a",
                 "edicao_texto_generico_p",
                 "edicao_texto_generico_l",
-                "elemnat_ponto_cotado_p",
-            ]
-        )
-    )
-    orthoOptionalClasses: set = field(
-        default_factory=lambda: set(
-            [
-                "infra_elemento_energia_l",
+                "llp_localidade_p",
+                "llp_area_sem_dados_a",
+                "llp_limite_legal_l",
+                "llp_limite_especial_a",
+                "infra_via_deslocamento_l",
+                "infra_ferrovia_l",
                 "infra_elemento_energia_p",
+                "infra_elemento_energia_l",
                 "infra_elemento_energia_a",
-                "constr_extracao_mineral_a",
-                "constr_extracao_mineral_p",
-                "llp_unidade_federacao_a",
-                "elemnat_curva_nivel_l",
                 "infra_pista_pouso_p",
                 "infra_pista_pouso_l",
                 "infra_pista_pouso_a",
                 "infra_elemento_infraestrutura_p",
                 "infra_elemento_infraestrutura_l",
                 "infra_elemento_infraestrutura_a",
+                "constr_extracao_mineral_p",
+                "constr_extracao_mineral_a",
+                "cobter_massa_dagua_a",
+                "elemnat_trecho_drenagem_l",
+                "elemnat_ponto_cotado_p",
+                "elemnat_curva_nivel_l",
                 "elemnat_elemento_hidrografico_p",
                 "elemnat_elemento_hidrografico_l",
                 "elemnat_elemento_hidrografico_a",
@@ -149,38 +153,17 @@ class ConfigDefaults:
                 "elemnat_toponimo_fisiografico_natural_l",
                 "elemnat_ilha_p",
                 "elemnat_ilha_a",
-                # Topo 2.0: terra indígena (2), território quilombola (3),
-                # assentamento rural (4), unidade de conservação (5, 24 a 35)
-                # e área militar (36) numa classe só, separados por tipo.
-                "llp_limite_especial_a",
             ]
         )
     )
-    # Nomes de classe da EDGV Orto 3.0 que o SAP 3.0 ainda manda em
-    # classes_complementares (o catálogo "Padrão DSG" de
-    # metadado.classes_complementares_orto), traduzidos para a classe da Topo
-    # 2.0. Nome local e aglomerado rural são tipos de llp_localidade_p, que já é
-    # obrigatória; as três áreas especiais são tipos de llp_limite_especial_a.
-    # O terreno sujeito a inundação saiu do produto e não tem tradução.
-    orthoLegacyClassAliases: dict = field(
-        default_factory=lambda: {
-            "llp_nome_local_p": "llp_localidade_p",
-            "llp_aglomerado_rural_p": "llp_localidade_p",
-            "llp_area_pub_militar_a": "llp_limite_especial_a",
-            "llp_terra_indigena_a": "llp_limite_especial_a",
-            "llp_unidade_conservacao_a": "llp_limite_especial_a",
-        }
+    # Camadas de edição que a carta desenha sem entrada própria na legenda: o
+    # símbolo da torre de energia, o rótulo da cota mestra e a linha das áreas
+    # especiais (um símbolo por tipo no estilo).
+    orthoAuxiliaryLayers: tuple = (
+        "edicao_simb_torre_energia_p",
+        "edicao_simb_cota_mestra_l",
+        "edicao_limite_especial_l",
     )
-
-    def orthoClassesToDisplay(self, complementaryClasses) -> set:
-        """Classes da carta ortoimagem: as obrigatórias e as opcionais pedidas
-        em classes_complementares, com os nomes da Orto 3.0 traduzidos."""
-        pedidas = {
-            self.orthoLegacyClassAliases.get(c, c) for c in (complementaryClasses or [])
-        }
-        return self.orthoMandatoryClasses.union(
-            self.orthoOptionalClasses.intersection(pedidas)
-        )
     scaleBasedStyleTopo: set = field(
         default_factory=lambda: set(
             [

@@ -372,6 +372,20 @@ class TestValidacaoCompleta(unittest.TestCase):
         resultado = self.validar(self.carta_valida(), tipo="Carta Ortoimagem 3.0")
         self.assertTrue(any("nao casa" in m for m in self.mensagens(resultado)))
 
+    def test_classes_complementares_e_aviso_e_nao_bloqueia(self):
+        # 2.7.0: padrao unico da Carta Ortoimagem; a chave e aceita e ignorada.
+        data = self.carta_valida()
+        data["classes_complementares"] = ["elemnat_curva_nivel_l"]
+        resultado = self.validar(data)
+        self.assertFalse(carta.has_errors(resultado), self.mensagens(resultado))
+        self.assertTrue(
+            any("classes_complementares" in m for m in self.mensagens(resultado, "aviso"))
+        )
+        sem = self.validar(self.carta_valida())
+        self.assertFalse(
+            any("classes_complementares" in m for m in self.mensagens(sem, "aviso"))
+        )
+
     def test_licenca_invalida_e_erro(self):
         # O plugin recusa a folha (jsonStructure.validate_licenca), entao a CLI tambem.
         for invalida in ("CC-BY 4.0", "CC-BY-NC-SA 4.0 ", "cc-by-sa 4.0"):

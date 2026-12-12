@@ -340,6 +340,18 @@ def validate_carta(path, data, contract, tipo=None, saida=None, tiff=False, tiff
             )
         )
 
+    # 3b. classes_complementares (2.7.0): aceita e ignorada. A Carta Ortoimagem tem
+    #     padrao unico de classes da EDGV Topo 2.0, e a chave nao muda a folha.
+    if "classes_complementares" in data:
+        add(
+            Finding(
+                "aviso",
+                "classes_complementares e ignorada desde a 2.7.0: a Carta Ortoimagem "
+                "desenha o padrao unico de classes da EDGV Topo 2.0; tire a chave do json",
+                None,
+            )
+        )
+
     # 4. Territorio internacional (validate_international_territory: bloqueia).
     if produto in contract["somente_nacionais"] and bool(data.get("territorio_internacional")):
         add(

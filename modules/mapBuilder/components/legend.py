@@ -177,7 +177,6 @@ class Legend:
         defaults = context.defaults
         scale = data.get("scale")
         displayAuxContour = data.get("exibirAuxiliar")
-        complementaryClasses = data.get("classes_complementares", [])
         legendMappingData = self.legendMappingData.get(str(scale))
 
         if displayAuxContour == 1:
@@ -185,7 +184,9 @@ class Legend:
                 0, "curva_nivel_auxiliar"
             )
 
-        legendClassesToDisplay = defaults.orthoClassesToDisplay(complementaryClasses)
+        # Padrão único (2.7.0): a legenda é a das classes fixas da carta, sem
+        # classe complementar pedida no JSON.
+        legendClassesToDisplay = defaults.orthoClasses
         legendClassesGrouped = self.groupLegend(
             legendClassesToDisplay, legendMappingData
         )

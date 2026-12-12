@@ -48,7 +48,7 @@
             "group": "estruturas",
             "labels": ["extracao_mineral"]
         },
-        "llp_unidade_federacao_a": {
+        "llp_limite_legal_l": {
             "group": "limites",
             "labels": ["limite_legal"]
         },
@@ -166,7 +166,7 @@
             "group": "estruturas",
             "labels": ["extracao_mineral"]
         },
-        "llp_unidade_federacao_a": {
+        "llp_limite_legal_l": {
             "group": "limites",
             "labels": ["limite_legal"]
         },
@@ -284,7 +284,7 @@
             "group": "estruturas",
             "labels": ["extracao_mineral"]
         },
-        "llp_unidade_federacao_a": {
+        "llp_limite_legal_l": {
             "group": "limites",
             "labels": ["limite_legal"]
         },
@@ -402,7 +402,7 @@
             "group": "estruturas",
             "labels": ["extracao_mineral"]
         },
-        "llp_unidade_federacao_a": {
+        "llp_limite_legal_l": {
             "group": "limites",
             "labels": ["limite_legal"]
         },

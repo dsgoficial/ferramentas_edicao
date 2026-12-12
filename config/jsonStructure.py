@@ -31,6 +31,11 @@ from qgis.core import (
 
 # origem: branch qgis4, config/jsonStructure.py (o data_structure com o bloco banco,
 # o do JSON de edição em ARQUIVO; o do SAP sai de schema_for, abaixo)
+#
+# 2.7.0: a chave classes_complementares saiu do schema da Carta Ortoimagem e da
+# Ortoimagem Militar. A carta tem padrão único de classes da EDGV Topo 2.0
+# (ConfigDefaults.orthoClasses); o JSON antigo e o SAP 3.0 até a 3.60 ainda a
+# mandam, e ela é aceita e ignorada, com aviso (OrthoMapBuilder.warnIgnoredKeys).
 data_structure = {
     "Carta Ortoimagem": [
         {"key": "tipo_produto", "type": str, "children": None, "required": True},
@@ -94,12 +99,6 @@ data_structure = {
         {
             "key": "territorio_internacional",
             "type": bool,
-            "children": None,
-            "required": False,
-        },
-        {
-            "key": "classes_complementares",
-            "type": list,
             "children": None,
             "required": False,
         },
@@ -567,12 +566,6 @@ data_structure = {
         {
             "key": "territorio_internacional",
             "type": bool,
-            "children": None,
-            "required": False,
-        },
-        {
-            "key": "classes_complementares",
-            "type": list,
             "children": None,
             "required": False,
         },
