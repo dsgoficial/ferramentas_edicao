@@ -679,14 +679,6 @@ def cmd_export(args):
         )
 
     avisos = []
-    # Conhecimento de dominio, nao deduzivel do codigo: ver notas-carta.md. O id interno
-    # vem do contrato vivo (topoMap/militaryTopoMap), sem comparar nome de produto a mao.
-    interno = contract["internos"].get(carta.split_choice(tipo)[0], ("", ""))[0] if tipo else ""
-    if args.tiff and interno in ("topoMap", "militaryTopoMap"):
-        avisos.append(
-            "--tiff na carta topografica: o exportToImage re-renderiza a folha A1 inteira e "
-            "arrasta horas. Exporte so o PDF e derive o GeoTIFF dele por GDAL (notas-carta.md)."
-        )
 
     plano = {
         "tipo": tipo,

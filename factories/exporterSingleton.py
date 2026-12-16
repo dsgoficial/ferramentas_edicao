@@ -22,9 +22,9 @@ from pathlib import Path
 from typing import NamedTuple, Dict
 
 from qgis.core import (
+    Qgis,
     QgsLayoutExporter,
     QgsPrintLayout,
-    QgsRasterLayer,
     QgsProject,
     QgsLayoutItemMap,
 )
@@ -34,9 +34,27 @@ from qgis import utils
 class ExporterSingleton:
 
     _instance = None
-    # Resolução do PDF rasterizado: fixa, igual à do GeoTIFF entregue ao BDGEx.
-    # O "dpi" do JSON continua valendo para o GeoTIFF exportado pelo plugin.
-    PDF_DPI = 300
+    # A folha sai rasterizada no PDF, e o GeoTIFF sai da conversão desse PDF por GDAL,
+    # nunca de uma segunda renderização do layout. A regra é do produto, e o "dpi" do
+    # JSON não vale mais para a exportação (decisão do chefe da DGEO de 2026-12-16).
+    # Carta de traço e texto (topográfica e topográfica militar): 600 dpi sem perda,
+    # porque o JPEG deixa halo na curva e a 300 dpi a diagonal sai em degraus no plotter.
+    # Carta de imagem (ortoimagem, ortoimagem militar e SARP): 300 dpi em JPEG, porque
+    # ali sem perda triplica o tamanho e o DPI acima de 300 não traz detalhe novo.
+    LINE_PRODUCT_TYPES = {"topoMap", "militaryTopoMap"}
+    LINE_DPI = 600
+    IMAGE_DPI = 300
+    LINE_TIFF_OPTIONS = [
+        "COMPRESS=DEFLATE",
+        "PREDICTOR=1",
+        "ZLEVEL=9",
+        "TILED=YES",
+        "BLOCKXSIZE=512",
+        "BLOCKYSIZE=512",
+    ]
+    IMAGE_TIFF_OPTIONS = ["COMPRESS=JPEG", "PHOTOMETRIC=YCBCR", "TILED=YES"]
+    # Sem PAM, o GDAL não deixa o .aux.xml ao lado do PDF e dos GeoTIFF.
+    GDAL_NO_PAM = ["--config", "GDAL_PAM_ENABLED", "NO"]
 
     def __new__(cls, *args, **kwargs):
         if cls._instance is None:
@@ -78,7 +96,11 @@ class ExporterSingleton:
         self.exportTiff = dlg.exportTiff
         self.exportTiffWithoutGrid = dlg.exportTiffWithoutGrid
         self.debugMode = debugMode
-        self.dpi = int(data.get("dpi", 300))
+        self.lineProduct = data.get("productType") in self.LINE_PRODUCT_TYPES
+        self.exportDpi = self.LINE_DPI if self.lineProduct else self.IMAGE_DPI
+        self.tiffOptions = (
+            self.LINE_TIFF_OPTIONS if self.lineProduct else self.IMAGE_TIFF_OPTIONS
+        )
 
     @staticmethod
     def _sanitizeFilename(name: str) -> str:
@@ -94,7 +116,7 @@ class ExporterSingleton:
         now = self.get_datetime()
         metadata.setCreationDateTime(now)
         metadata.setAbstract(
-            f"DSGTools: {dsgToolsVersion}; ferramentas_edicao: {FEVersion}; Produto: {self.productName} {self.productVersion}; {self.PDF_DPI} dpi; horário da exportação: {now:%A, %B %d, %Y} at {now:%I:%M %p}"
+            f"DSGTools: {dsgToolsVersion}; ferramentas_edicao: {FEVersion}; Produto: {self.productName} {self.productVersion}; {self.exportDpi} dpi; horário da exportação: {now:%A, %B %d, %Y} at {now:%I:%M %p}"
         )
         metadata.setAuthor("Diretoria de Serviço Geográfico")
         metadata.setTitle(f"{self.basename}")
@@ -122,51 +144,97 @@ class ExporterSingleton:
         hasError = False
         errorMessage = ""
         self.setMetadata()
-        if not self.debugMode:
-            pdfFilePath = Path(self.exportFolder, f"{self.basename}.pdf")
-            pdfExportSettings = QgsLayoutExporter.PdfExportSettings()
-            # A folha inteira vai rasterizada a 300 dpi. No PDF vetorial cada leitor
-            # desenha o traço fino do seu jeito: o PDFium (Chrome, Edge) não desce de
-            # 1 pixel de tela, e a curva de nível de 0,1 mm saía com 0,3 a 0,4 mm,
-            # igual à mestra. Em imagem, a carta é a mesma em qualquer leitor.
-            pdfExportSettings.rasterizeWholeImage = True
-            pdfExportSettings.simplifyGeometries = False
-            pdfExportSettings.appendGeoreference = True
-            pdfExportSettings.exportMetadata = True
-            pdfExportSettings.dpi = self.PDF_DPI
-            statusPdf = exporter.exportToPdf(str(pdfFilePath), pdfExportSettings)
-            if statusPdf != QgsLayoutExporter.ExportResult.Success:
-                hasError = True
-                errorMessage += self.getErrorMessage(statusPdf)
+        if self.debugMode:
+            return not hasError, errorMessage
+        pdfFilePath = Path(self.exportFolder, f"{self.basename}.pdf")
+        statusPdf = self._exportPdf(exporter, pdfFilePath)
+        if statusPdf != QgsLayoutExporter.ExportResult.Success:
+            return False, self.getErrorMessage(statusPdf)
         if self.exportTiff:
             tiffFilePath = Path(self.exportFolder, f"{self.basename}.tif")
-            failed, msg = self._exportTiff(exporter, tiffFilePath)
+            failed, msg = self._pdfToTiff(pdfFilePath, tiffFilePath)
             hasError = hasError or failed
             errorMessage += msg
         if self.exportTiffWithoutGrid:
+            # O GeoTIFF sem grid sai de um PDF temporário sem grid, exportado com a
+            # mesma regra do PDF da folha.
             tiffFilePath = Path(self.exportFolder, f"{self.basename}_sem_grid.tif")
+            tmpPdfPath = Path(self.exportFolder, f"{self.basename}_sem_grid_tmp.pdf")
             self.removeGrid()
-            failed, msg = self._exportTiff(exporter, tiffFilePath)
-            hasError = hasError or failed
-            errorMessage += msg
+            statusTmp = self._exportPdf(exporter, tmpPdfPath)
+            if statusTmp != QgsLayoutExporter.ExportResult.Success:
+                hasError = True
+                errorMessage += self.getErrorMessage(statusTmp)
+            else:
+                failed, msg = self._pdfToTiff(tmpPdfPath, tiffFilePath)
+                hasError = hasError or failed
+                errorMessage += msg
+            tmpPdfPath.unlink(missing_ok=True)
         return not hasError, errorMessage
 
-    def _exportTiff(self, exporter: QgsLayoutExporter, tiffFilePath: Path):
-        settings = QgsLayoutExporter.ImageExportSettings()
-        settings.dpi = self.dpi
-        status = exporter.exportToImage(str(tiffFilePath), settings)
-        if status != QgsLayoutExporter.ExportResult.Success:
-            return True, self.getErrorMessage(status, fileType="tif")
+    def _exportPdf(self, exporter: QgsLayoutExporter, pdfFilePath: Path):
+        """Exports the whole sheet as one raster image in a georeferenced PDF.
+
+        No PDF vetorial cada leitor desenha o traço fino do seu jeito: o PDFium
+        (Chrome, Edge) não desce de 1 pixel de tela, e a curva de nível de 0,1 mm
+        saía com 0,3 a 0,4 mm, igual à mestra. Em imagem, a carta é a mesma em
+        qualquer leitor. A carta de traço vai sem perda (Flate); a de imagem, em JPEG.
+        """
+        pdfExportSettings = QgsLayoutExporter.PdfExportSettings()
+        pdfExportSettings.rasterizeWholeImage = True
+        pdfExportSettings.simplifyGeometries = False
+        pdfExportSettings.appendGeoreference = True
+        pdfExportSettings.exportMetadata = True
+        pdfExportSettings.dpi = self.exportDpi
+        if self.lineProduct:
+            pdfExportSettings.flags = (
+                pdfExportSettings.flags | Qgis.LayoutRenderFlag.LosslessImageRendering
+            )
+        status = exporter.exportToPdf(str(pdfFilePath), pdfExportSettings)
+        # O GDAL do QGIS, ao anexar a georreferência, deixa um .aux.xml que só
+        # guarda o INTERLEAVE; não faz parte da entrega.
+        pdfFilePath.with_name(f"{pdfFilePath.name}.aux.xml").unlink(missing_ok=True)
+        return status
+
+    def _pdfToTiff(self, pdfFilePath: Path, tiffFilePath: Path):
+        """Converts the exported PDF into the GeoTIFF, without rendering the layout again.
+
+        O GDAL rasteriza o PDF no DPI em que ele foi exportado (a imagem 1:1),
+        reprojeta para o EPSG:4674 e comprime pela regra do produto.
+        """
+        rawPath = tiffFilePath.with_stem(f"{tiffFilePath.stem}_raster_tmp")
+        reprojectPath = tiffFilePath.with_stem(f"{tiffFilePath.stem}_4674_tmp")
         try:
-            self.reproject(tiffFilePath)
-            self.compress(tiffFilePath)
-            self.cleanup(tiffFilePath)
+            self._runGdal(
+                [
+                    "gdal_translate",
+                    *self.GDAL_NO_PAM,
+                    "-oo",
+                    f"DPI={self.exportDpi}",
+                    "-of",
+                    "GTiff",
+                    str(pdfFilePath),
+                    str(rawPath),
+                ]
+            )
+            self.reproject(rawPath, reprojectPath)
+            self.compress(reprojectPath, tiffFilePath)
         except Exception as e:
+            tiffFilePath.unlink(missing_ok=True)
             return (
                 True,
-                f"Falha no pós-processamento do GeoTIFF {tiffFilePath.name}: {e}\n",
+                f"Falha na conversão do PDF para o GeoTIFF {tiffFilePath.name}: {e}\n",
             )
+        finally:
+            rawPath.unlink(missing_ok=True)
+            reprojectPath.unlink(missing_ok=True)
         return False, ""
+
+    @staticmethod
+    def _runGdal(command):
+        result = subprocess.run(command, capture_output=True, text=True)
+        if result.returncode != 0:
+            raise RuntimeError(f"{command[0]} falhou: {result.stderr.strip()}")
 
     def getErrorMessage(self, exportStatus, fileType=None):
         fileType = "pdf" if fileType is None else fileType
@@ -187,63 +255,34 @@ class ExporterSingleton:
         else:
             return "Erro desconhecido.\n"
 
-    def reproject(self, path: Path):
-        """Calls gdalwarp to reproject a tiff file to EPSG:4674 (BDGEx default)
-        Args:
-            path: Path instance of original exported tiff file
+    def reproject(self, srcPath: Path, dstPath: Path):
+        """Calls gdalwarp to reproject the sheet raster to EPSG:4674 (BDGEx default).
+        A origem é o CRS que o GDAL lê da georreferência do PDF (UTM da folha).
         """
-        srcEpsg = QgsRasterLayer(str(path), "tmp").crs().postgisSrid()
-        if not srcEpsg:
-            raise RuntimeError(
-                f"Não foi possível determinar o EPSG de origem do TIFF {path.name}."
-            )
-        result = subprocess.run(
+        self._runGdal(
             [
                 "gdalwarp",
+                *self.GDAL_NO_PAM,
                 "-overwrite",
-                "-s_srs",
-                f"EPSG:{srcEpsg}",
                 "-t_srs",
                 "EPSG:4674",
                 "-of",
                 "GTiff",
-                str(path),
-                str(path.with_stem("reproject")),
-            ],
-            capture_output=True,
-            text=True,
+                str(srcPath),
+                str(dstPath),
+            ]
         )
-        if result.returncode != 0:
-            raise RuntimeError(f"gdalwarp falhou: {result.stderr.strip()}")
 
-    def compress(self, path: Path):
-        """Calls gdal_translate to use JPEG compression on a tiff file
-        Args:
-            path: Path instance of original exported tiff file
+    def compress(self, srcPath: Path, dstPath: Path):
+        """Calls gdal_translate to write the final GeoTIFF with the product's compression:
+        DEFLATE sem perda (PREDICTOR 1, tiles de 512) na carta de traço, que é de cor
+        chapada e onde o PREDICTOR 2 gasta de 15 a 20% a mais; JPEG/YCbCr na de imagem.
+        Só as três bandas de cor, sem o alfa.
         """
-        result = subprocess.run(
-            [
-                "gdal_translate",
-                "-b",
-                "1",
-                "-b",
-                "2",
-                "-b",
-                "3",
-                "-co",
-                "COMPRESS=JPEG",
-                "-co",
-                "TILED=YES",
-                "-co",
-                "PHOTOMETRIC=YCBCR",
-                str(path.with_stem("reproject")),
-                str(path.with_stem("compress")),
-            ],
-            capture_output=True,
-            text=True,
-        )
-        if result.returncode != 0:
-            raise RuntimeError(f"gdal_translate falhou: {result.stderr.strip()}")
+        command = ["gdal_translate", *self.GDAL_NO_PAM, "-b", "1", "-b", "2", "-b", "3"]
+        for option in self.tiffOptions:
+            command += ["-co", option]
+        self._runGdal(command + [str(srcPath), str(dstPath)])
 
     def removeGrid(self):
         """
@@ -256,14 +295,3 @@ class ExporterSingleton:
             layer = node.layer()
             if layer and layer.name() in hiddenNames:
                 node.setItemVisibilityChecked(False)
-
-    def cleanup(self, path: Path):
-        """Unlink intermediate files (reproject and compress) created by reproject and compress functions.
-        Args:
-            path: Path instance of original exported tiff file
-        """
-        compressPath = path.with_stem("compress")
-        reprojectPath = path.with_stem("reproject")
-        path.unlink(missing_ok=True)
-        reprojectPath.unlink(missing_ok=True)
-        compressPath.rename(path)
