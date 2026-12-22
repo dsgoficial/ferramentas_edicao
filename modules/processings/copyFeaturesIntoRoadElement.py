@@ -42,6 +42,9 @@ LEFT_OUT_REASONS = {
     701: "corte (701) não é elemento viário",
     702: "aterro (702) não é elemento viário",
 }
+# Até quanto a linha já criada pode estar do trecho, em metros, e ainda ser a dele. Só decide
+# entre os trechos e as linhas que não têm par de geometria igual.
+NEAR = 10.0
 FIXED_ATTRIBUTES = {
     "situacao_fisica": 3,
     "visivel": 1,
@@ -142,24 +145,29 @@ class CopyFeaturesIntoRoadElement(QgsProcessingAlgorithm):
             ("valas", ditches_layer, self.culverts, 4),
             ("trechos de drenagem", drainage_layer, self.culverts, 4),
         ]
-        newFeatures = []
+        found = []
         for currentStep, (name, layer, reader, modalUso) in enumerate(steps):
             if feedback.isCanceled():
                 return {}
             multiStepFeedback.setCurrentStep(currentStep)
             try:
-                found = reader(name, layer, modalUso, multiStepFeedback)
+                segments = reader(name, layer, modalUso, multiStepFeedback)
             except Exception as e:
                 feedback.reportError(self.tr(f"Erro ao processar {name}: {str(e)}"))
                 continue
             multiStepFeedback.pushInfo(
-                self.tr(f"{name.capitalize()}: {len(found)} trechos com obra de arte.")
+                self.tr(
+                    f"{name.capitalize()}: {len(segments)} trechos com obra de arte."
+                )
             )
-            newFeatures += [
-                self.newRoadElement(road_element_layer, geometry, attributes)
-                for _, geometry, attributes in found
-            ]
+            found += segments
 
+        newFeatures = [
+            self.newRoadElement(road_element_layer, geometry, attributes)
+            for _, geometry, attributes in self.withoutLine(
+                found, road_element_layer, feedback
+            )
+        ]
         if newFeatures and not road_element_layer.addFeatures(newFeatures):
             feedback.reportError(
                 self.tr("A camada de elemento viário não aceitou as feições novas.")
@@ -238,6 +246,85 @@ class CopyFeaturesIntoRoadElement(QgsProcessingAlgorithm):
             (self.featureName(f), f.geometry(), attributes)
             for f in layer.getFeatures(request)
         ]
+
+    def withoutLine(self, segments, layer, feedback):
+        """Os trechos que ainda não têm linha. A linha que já existe nunca muda nem sai: a
+        edição do operador está nela. Trecho com linha igual está pronto. Trecho com linha
+        quase no mesmo lugar, porque um dos dois mudou de geometria, não é copiado e sai no
+        aviso, para o operador decidir qual vale."""
+        places = {}
+        for line in layer.getFeatures():
+            places.setdefault(self.place(line.geometry(), layer), []).append(line)
+        missing, ready, otherType = [], 0, []
+        for segment in segments:
+            same = places.get(self.place(segment[1], layer))
+            if not same:
+                missing.append(segment)
+                continue
+            tipo = segment[2]["tipo"]
+            line = next((s for s in same if domainCode(s["tipo"]) == tipo), same[0])
+            same.remove(line)
+            ready += 1
+            if domainCode(line["tipo"]) != tipo:
+                otherType.append(f"{segment[0]} (linha {self.featureName(line)})")
+
+        loose = [line for same in places.values() for line in same]
+        tolerance = NEAR / 111320 if layer.crs().isGeographic() else NEAR
+        new, moved, near = [], [], set()
+        for segment in missing:
+            lines = [s for s in loose if self.isNear(s.geometry(), segment[1], tolerance)]
+            if not lines:
+                new.append(segment)
+                continue
+            names = [self.featureName(line) for line in lines]
+            near.update(names)
+            moved.append(f"{segment[0]} (linha {', '.join(names)})")
+
+        if ready:
+            feedback.pushInfo(self.tr(f"{ready} trechos já tinham a linha."))
+        orphans = [n for n in map(self.featureName, loose) if n not in near]
+        for items, reason in (
+            (
+                moved,
+                "trechos não copiados, porque já há linha quase no mesmo lugar e a "
+                "geometria não é a mesma. Ajuste a linha ao trecho, ou apague a linha e "
+                "rode de novo",
+            ),
+            (
+                otherType,
+                "trechos cuja linha tem outro tipo. A linha ficou como estava",
+            ),
+            (
+                orphans,
+                "linhas de elemento viário sem trecho marcado embaixo. Ficaram como estavam",
+            ),
+        ):
+            if items:
+                feedback.pushWarning(
+                    self.tr(f"{len(items)} {reason}: " + "; ".join(items))
+                )
+        return new
+
+    def place(self, geometry, layer):
+        """A geometria sem sentido, sem ordem de partes e sem ruído de casa decimal."""
+        digits = 8 if layer.crs().isGeographic() else 3
+        parts = (
+            geometry.asMultiPolyline()
+            if geometry.isMultipart()
+            else [geometry.asPolyline()]
+        )
+        rounded = [
+            tuple((round(p.x(), digits), round(p.y(), digits)) for p in part)
+            for part in parts
+        ]
+        return tuple(sorted(min(part, part[::-1]) for part in rounded))
+
+    def isNear(self, line, segment, tolerance):
+        """Correm juntas por metade da mais curta? As que só se tocam ou se cruzam, não."""
+        if not line.boundingBox().buffered(tolerance).intersects(segment.boundingBox()):
+            return False
+        shared = line.intersection(segment.buffer(tolerance, 8)).length()
+        return shared >= min(line.length(), segment.length()) / 2
 
     def newRoadElement(self, layer, geometry, attributes):
         feature = QgsVectorLayerUtils.createFeature(layer, geometry)

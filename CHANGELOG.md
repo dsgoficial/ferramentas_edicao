@@ -3,6 +3,7 @@
 ## 2.3.29
 
 - Copiar feições para elemento viário: barragem, dique, corte e aterro (601, 602, 701 e 702) marcados na via ou na ferrovia não vão mais para a camada de elemento viário, que não os aceita. Um só deles fazia o banco recusar a gravação inteira, e nem as pontes boas se salvavam. O registro da ferramenta diz quantos trechos ficaram de fora, quais e por quê. A obra de material terra (23), que o elemento viário também não aceita, vai com o material a ser preenchido (9999), com aviso.
+- Copiar feições para elemento viário: rodar de novo não duplica mais as linhas. A linha que já existe nunca é mudada nem apagada, para não perder a edição do operador. O trecho com linha de geometria igual está pronto. O trecho que tem uma linha a até 10 m, porque a via ou a linha mudou de geometria, não é copiado, e o registro diz qual é, para o operador decidir. Também saem no registro a linha com tipo diferente do trecho e a linha sem trecho marcado embaixo.
 
 ## 2.3.28
 
