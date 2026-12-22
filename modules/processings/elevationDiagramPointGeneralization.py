@@ -160,9 +160,7 @@ class ElevationDiagramPointGeneralization(QgsProcessingAlgorithm):
         currentStep = 0
         multiStepFeedback.setCurrentStep(currentStep)
         gridScale = self.gridScaleDict[gridScaleParam]
-        minDistance = QgsDistanceArea().convertLengthMeasurement(
-            self.distanceBufferDict[gridScaleParam], inputPointsLyr.crs().mapUnits()
-        )
+        minDistance = self.distanceBufferDict[gridScaleParam]
         CRSstr = geographicBoundaryLyr.sourceCrs()
         extentGeom = self.getExtentGeom(
             gridScaleParam, geographicBoundaryLyr, gridScale
@@ -273,7 +271,14 @@ class ElevationDiagramPointGeneralization(QgsProcessingAlgorithm):
                         feat["visivel"] = 1
                     selectedFeaturesSet.add(feat)
                     break
-        if minFeat.geometry().distance(maxFeat.geometry()) > minDistance:
+        # Em metro, porque os pontos estão em grau e o minDistance é 0,5 mm da carta
+        distanceArea = QgsDistanceArea()
+        distanceArea.setSourceCrs(cachedPoints.crs(), context.transformContext())
+        distanceArea.setEllipsoid("GRS80")
+        distance = distanceArea.measureLine(
+            *(QgsPointXY(f.geometry().vertexAt(0)) for f in (minFeat, maxFeat))
+        )
+        if distance > minDistance:
             selectedFeaturesSet.add(minFeat)
         stepSize = 100 / nGridFeats
 
