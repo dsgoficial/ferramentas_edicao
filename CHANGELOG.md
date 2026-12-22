@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2.7.6
+
+Correção na Carta Topográfica, por decisão do chefe da DGEO em 2026-12-22:
+- O nome de escarpa, falésia, talude e falha (elemnat_elemento_fisiografico_l) passa a sair, seguindo a linha, na letra da ET-RDG 1.6.10 (condensed, preto, 7 pt, itálico). O estilo procurava os tipos 1, 2 e 12, que não existem na Topo 2.0, e estava com os rótulos desligados. A linha segue sem símbolo, como manda a ET-RDG.
+- O nome da vala (infra_vala_l) passa a sair na carta, como já aparecia na edição.
+
 ## 2.7.5
 
 - O GeoTIFF sem grid sai sem a quadrícula e recortado na moldura. Antes saía igual ao GeoTIFF da folha: a grade era desmarcada na árvore do projeto, e o mapa da folha tem lista de camadas própria. Na SARP, que é girada, o recorte é o quadro do mapa, e o que sobra da imagem sai branco.
