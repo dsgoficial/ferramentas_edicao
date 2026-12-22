@@ -4425,7 +4425,7 @@
    </dd_properties>
   </text-style>
  </LayoutItem>
- <LayoutItem excludeFromExports="0" valign="128" outlineWidthM="0.3,mm" background="false" visibility="1" blendMode="0" frameJoinStyle="miter" position="813.033,187.5,mm" uuid="{905de500-c057-47d9-8bb3-5a2772cc0d00}" positionLock="false" htmlState="0" id="label_escala_direita_e5" type="65641" labelText="2000 m" itemRotation="0" size="14,1.96923,mm" zValue="48" marginY="0" halign="4" positionOnPage="813.033,187.5,mm" referencePoint="0" frame="false" groupUuid="" opacity="1" marginX="0" templateUuid="{905de500-c057-47d9-8bb3-5a2772cc0d00}">
+ <LayoutItem excludeFromExports="0" valign="128" outlineWidthM="0.3,mm" background="false" visibility="1" blendMode="0" frameJoinStyle="miter" position="813.033,192.5,mm" uuid="{905de500-c057-47d9-8bb3-5a2772cc0d00}" positionLock="false" htmlState="0" id="label_escala_direita_e5" type="65641" labelText="2000 m" itemRotation="0" size="14,1.96923,mm" zValue="48" marginY="0" halign="4" positionOnPage="813.033,192.5,mm" referencePoint="0" frame="false" groupUuid="" opacity="1" marginX="0" templateUuid="{905de500-c057-47d9-8bb3-5a2772cc0d00}">
   <FrameColor blue="0" green="0" alpha="255" red="0"/>
   <BackgroundColor blue="255" green="255" alpha="255" red="255"/>
   <LayoutObject>
@@ -4556,7 +4556,7 @@
    </dd_properties>
   </text-style>
  </LayoutItem>
- <LayoutItem excludeFromExports="0" valign="128" outlineWidthM="0.3,mm" background="false" visibility="1" blendMode="0" frameJoinStyle="miter" position="793.533,187.5,mm" uuid="{5f5ee092-341a-451a-84d7-aee3b24b4308}" positionLock="false" htmlState="0" id="label_escala_direita_e4" type="65641" labelText="1500" itemRotation="0" size="11,1.96923,mm" zValue="47" marginY="0" halign="132" positionOnPage="793.533,187.5,mm" referencePoint="0" frame="false" groupUuid="" opacity="1" marginX="0" templateUuid="{5f5ee092-341a-451a-84d7-aee3b24b4308}">
+ <LayoutItem excludeFromExports="0" valign="128" outlineWidthM="0.3,mm" background="false" visibility="1" blendMode="0" frameJoinStyle="miter" position="793.533,192.5,mm" uuid="{5f5ee092-341a-451a-84d7-aee3b24b4308}" positionLock="false" htmlState="0" id="label_escala_direita_e4" type="65641" labelText="1500" itemRotation="0" size="11,1.96923,mm" zValue="47" marginY="0" halign="132" positionOnPage="793.533,192.5,mm" referencePoint="0" frame="false" groupUuid="" opacity="1" marginX="0" templateUuid="{5f5ee092-341a-451a-84d7-aee3b24b4308}">
   <FrameColor blue="0" green="0" alpha="255" red="0"/>
   <BackgroundColor blue="255" green="255" alpha="255" red="255"/>
   <LayoutObject>
@@ -4687,7 +4687,7 @@
    </dd_properties>
   </text-style>
  </LayoutItem>
- <LayoutItem excludeFromExports="0" valign="128" outlineWidthM="0.3,mm" background="false" visibility="1" blendMode="0" frameJoinStyle="miter" position="773.533,187.5,mm" uuid="{d791bed1-ad5d-4f68-8c93-87304006c989}" positionLock="false" htmlState="0" id="label_escala_direita_e3" type="65641" labelText="1000" itemRotation="0" size="11,1.96923,mm" zValue="46" marginY="0" halign="132" positionOnPage="773.533,187.5,mm" referencePoint="0" frame="false" groupUuid="" opacity="1" marginX="0" templateUuid="{d791bed1-ad5d-4f68-8c93-87304006c989}">
+ <LayoutItem excludeFromExports="0" valign="128" outlineWidthM="0.3,mm" background="false" visibility="1" blendMode="0" frameJoinStyle="miter" position="773.533,192.5,mm" uuid="{d791bed1-ad5d-4f68-8c93-87304006c989}" positionLock="false" htmlState="0" id="label_escala_direita_e3" type="65641" labelText="1000" itemRotation="0" size="11,1.96923,mm" zValue="46" marginY="0" halign="132" positionOnPage="773.533,192.5,mm" referencePoint="0" frame="false" groupUuid="" opacity="1" marginX="0" templateUuid="{d791bed1-ad5d-4f68-8c93-87304006c989}">
   <FrameColor blue="0" green="0" alpha="255" red="0"/>
   <BackgroundColor blue="255" green="255" alpha="255" red="255"/>
   <LayoutObject>
@@ -4818,7 +4818,7 @@
    </dd_properties>
   </text-style>
  </LayoutItem>
- <LayoutItem excludeFromExports="0" valign="128" outlineWidthM="0.3,mm" background="false" visibility="1" blendMode="0" frameJoinStyle="miter" position="753.533,187.5,mm" uuid="{9ebd8953-017b-4229-ab97-f482044fbceb}" positionLock="false" htmlState="0" id="label_escala_direita_e2" type="65641" labelText="500" itemRotation="0" size="11,1.96923,mm" zValue="45" marginY="0" halign="4" positionOnPage="753.533,187.5,mm" referencePoint="0" frame="false" groupUuid="" opacity="1" marginX="0" templateUuid="{9ebd8953-017b-4229-ab97-f482044fbceb}">
+ <LayoutItem excludeFromExports="0" valign="128" outlineWidthM="0.3,mm" background="false" visibility="1" blendMode="0" frameJoinStyle="miter" position="753.533,192.5,mm" uuid="{9ebd8953-017b-4229-ab97-f482044fbceb}" positionLock="false" htmlState="0" id="label_escala_direita_e2" type="65641" labelText="500" itemRotation="0" size="11,1.96923,mm" zValue="45" marginY="0" halign="4" positionOnPage="753.533,192.5,mm" referencePoint="0" frame="false" groupUuid="" opacity="1" marginX="0" templateUuid="{9ebd8953-017b-4229-ab97-f482044fbceb}">
   <FrameColor blue="0" green="0" alpha="255" red="0"/>
   <BackgroundColor blue="255" green="255" alpha="255" red="255"/>
   <LayoutObject>
@@ -4949,7 +4949,7 @@
    </dd_properties>
   </text-style>
  </LayoutItem>
- <LayoutItem excludeFromExports="0" valign="128" outlineWidthM="0.3,mm" background="false" visibility="1" blendMode="0" frameJoinStyle="miter" position="743.783,187.5,mm" uuid="{3287ccfb-47ff-4c05-ad17-52f57e196b51}" positionLock="false" htmlState="0" id="label_escala_direita_e1" type="65641" labelText="250" itemRotation="0" size="10.5,1.96923,mm" zValue="44" marginY="0" halign="132" positionOnPage="743.783,187.5,mm" referencePoint="0" frame="false" groupUuid="" opacity="1" marginX="0" templateUuid="{3287ccfb-47ff-4c05-ad17-52f57e196b51}">
+ <LayoutItem excludeFromExports="0" valign="128" outlineWidthM="0.3,mm" background="false" visibility="1" blendMode="0" frameJoinStyle="miter" position="743.783,192.5,mm" uuid="{3287ccfb-47ff-4c05-ad17-52f57e196b51}" positionLock="false" htmlState="0" id="label_escala_direita_e1" type="65641" labelText="250" itemRotation="0" size="10.5,1.96923,mm" zValue="44" marginY="0" halign="132" positionOnPage="743.783,192.5,mm" referencePoint="0" frame="false" groupUuid="" opacity="1" marginX="0" templateUuid="{3287ccfb-47ff-4c05-ad17-52f57e196b51}">
   <FrameColor blue="0" green="0" alpha="255" red="0"/>
   <BackgroundColor blue="255" green="255" alpha="255" red="255"/>
   <LayoutObject>
@@ -5080,7 +5080,7 @@
    </dd_properties>
   </text-style>
  </LayoutItem>
- <LayoutItem excludeFromExports="0" valign="128" outlineWidthM="0.3,mm" background="false" visibility="1" blendMode="0" frameJoinStyle="miter" position="737.833,187.5,mm" uuid="{ba65ad5e-5d60-4ffd-9b49-68249b5eb401}" positionLock="false" htmlState="0" id="label_escala_direita_e0" type="65641" labelText="0" itemRotation="0" size="2.4,1.96923,mm" zValue="43" marginY="0" halign="4" positionOnPage="737.833,187.5,mm" referencePoint="0" frame="false" groupUuid="" opacity="1" marginX="0" templateUuid="{ba65ad5e-5d60-4ffd-9b49-68249b5eb401}">
+ <LayoutItem excludeFromExports="0" valign="128" outlineWidthM="0.3,mm" background="false" visibility="1" blendMode="0" frameJoinStyle="miter" position="737.833,192.5,mm" uuid="{ba65ad5e-5d60-4ffd-9b49-68249b5eb401}" positionLock="false" htmlState="0" id="label_escala_direita_e0" type="65641" labelText="0" itemRotation="0" size="2.4,1.96923,mm" zValue="43" marginY="0" halign="4" positionOnPage="737.833,192.5,mm" referencePoint="0" frame="false" groupUuid="" opacity="1" marginX="0" templateUuid="{ba65ad5e-5d60-4ffd-9b49-68249b5eb401}">
   <FrameColor blue="0" green="0" alpha="255" red="0"/>
   <BackgroundColor blue="255" green="255" alpha="255" red="255"/>
   <LayoutObject>
@@ -5211,7 +5211,7 @@
    </dd_properties>
   </text-style>
  </LayoutItem>
- <LayoutItem excludeFromExports="0" outlineWidthM="0.3,mm" background="false" mode="0" visibility="1" resizeMode="2" blendMode="0" anchorPoint="4" frameJoinStyle="miter" position="779,190,mm" uuid="{a8fb4b59-63ae-4af3-af8a-9460d77466c8}" positionLock="false" id="picture_escala_direita" svgBorderWidth="0.2" svgFillColor="255,255,255,255" northOffset="0" type="65640" itemRotation="0" size="80,1.14872,mm" svgBorderColor="0,0,0,255" zValue="42" pictureHeight="1.14872" positionOnPage="779,190,mm" referencePoint="1" pictureRotation="0" frame="false" groupUuid="" mapUuid="" opacity="1" pictureWidth="80" northMode="0" templateUuid="{a8fb4b59-63ae-4af3-af8a-9460d77466c8}" file="">
+ <LayoutItem excludeFromExports="0" outlineWidthM="0.3,mm" background="false" mode="0" visibility="1" resizeMode="2" blendMode="0" anchorPoint="4" frameJoinStyle="miter" position="779,195,mm" uuid="{a8fb4b59-63ae-4af3-af8a-9460d77466c8}" positionLock="false" id="picture_escala_direita" svgBorderWidth="0.2" svgFillColor="255,255,255,255" northOffset="0" type="65640" itemRotation="0" size="80,1.14872,mm" svgBorderColor="0,0,0,255" zValue="42" pictureHeight="1.14872" positionOnPage="779,195,mm" referencePoint="1" pictureRotation="0" frame="false" groupUuid="" mapUuid="" opacity="1" pictureWidth="80" northMode="0" templateUuid="{a8fb4b59-63ae-4af3-af8a-9460d77466c8}" file="">
   <FrameColor blue="0" green="0" alpha="255" red="0"/>
   <BackgroundColor blue="255" green="255" alpha="255" red="255"/>
   <LayoutObject>
@@ -5238,7 +5238,7 @@
    </customproperties>
   </LayoutObject>
  </LayoutItem>
- <LayoutItem excludeFromExports="0" valign="128" outlineWidthM="0.3,mm" background="false" visibility="1" blendMode="0" frameJoinStyle="miter" position="779,181.5,mm" uuid="{68ed2b77-3370-4e55-a090-a1264c99bd2a}" positionLock="false" htmlState="0" id="label_escala_direita" type="65641" labelText="ESCALA 1:25.000" itemRotation="0" size="110,4,mm" zValue="41" marginY="0" halign="4" positionOnPage="779,181.5,mm" referencePoint="1" frame="false" groupUuid="" opacity="1" marginX="0" templateUuid="{68ed2b77-3370-4e55-a090-a1264c99bd2a}">
+ <LayoutItem excludeFromExports="0" valign="128" outlineWidthM="0.3,mm" background="false" visibility="1" blendMode="0" frameJoinStyle="miter" position="779,186.5,mm" uuid="{68ed2b77-3370-4e55-a090-a1264c99bd2a}" positionLock="false" htmlState="0" id="label_escala_direita" type="65641" labelText="ESCALA 1:25.000" itemRotation="0" size="110,4,mm" zValue="41" marginY="0" halign="4" positionOnPage="779,186.5,mm" referencePoint="1" frame="false" groupUuid="" opacity="1" marginX="0" templateUuid="{68ed2b77-3370-4e55-a090-a1264c99bd2a}">
   <FrameColor blue="0" green="0" alpha="255" red="0"/>
   <BackgroundColor blue="255" green="255" alpha="255" red="255"/>
   <LayoutObject>

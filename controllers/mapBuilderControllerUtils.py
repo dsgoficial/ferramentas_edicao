@@ -206,17 +206,16 @@ class MapBuildControllerUtils:
         return options[key] if key in options else 0
 
     def getOmScale(self, orientedBboxGeom: QgsGeometry, epsg: str) -> float:
-        """Returns the OM map scale based on the geometry's bounding box. The choice
-        is made by comparing the bbox's dimensions with the map dimensions from the 2 OM map templates.
-        Also returns which template is the best suited for the bbox
+        """Returns the OM map scale based on the geometry's bounding box: the smallest
+        scale, rounded up to the next hundred, at which the bbox fits the map area of the
+        template. There is a single template (omMap1), whatever the size of the area.
         Args:
             orientedBboxGeom: the minimum oriented geometry from mapAreaFeature bounding box
             epsg: Destination EPSG to calculate width / height in meters, eg. 31982
         Returns:
-            The template type (1 or 2) and the optimal scale
+            The template type (always 1) and the optimal scale
         """
-        layout1Dims = (1.025, 0.865)  # For scales < 1:500
-        layout2Dims = (0.550, 0.550)  # For scales > 1:500
+        layoutDims = (1.025, 0.865)
         orientedBboxGeom = QgsGeometry(orientedBboxGeom)  # Copy
         transformer = QgsCoordinateTransform(
             QgsCoordinateReferenceSystem("EPSG:4674"),
@@ -237,27 +236,7 @@ class MapBuildControllerUtils:
             height = dim1
         # width = orientedBboxGeom.boundingBox().width()
         # height = orientedBboxGeom.boundingBox().height()
-        # templateType = 1 if max(width, height) > 2500 else 2 # For the scale 1:500, the layout2 is approx. 2.5km wide
-        scale = max(width / layout1Dims[0], height / layout1Dims[1])
+        scale = max(width / layoutDims[0], height / layoutDims[1])
         scale = ceil(scale / 100) * 100
         templateType = 1
-        """
-        if scale <= 500:
-            templateType = 2
-            scale = max(width / layout2Dims[0], height / layout2Dims[1])
-            scale = ceil(scale / 100) * 100
-            maxScale = ceil(1 / (100*self.getMaxScaleOmMap())) * 100
-            scale = max(scale, maxScale)
-        """
         return templateType, scale
-
-    def getMaxScaleOmMap(self) -> float:
-        """Returns an maximal map scale based on pixel size and image quality.
-        Args:
-            None
-        Returns:
-            The minimum scale
-        """
-        imgQuality = 1  # Between 0 and 1
-        pixSize = 1  # Meters
-        return (imgQuality + 1) / (500 * pixSize)

@@ -500,35 +500,6 @@ class ConfigDefaults:
                         "height": 20,
                     },
                 },
-                2: {
-                    #'headerPath': Path(__file__).parent.parent / 'modules' / 'mapBuilder' / 'resources' / 'products' / 'omMap' / 'qpts' / 'header.qpt',
-                    #'projectPath': Path(__file__).parent.parent / 'modules' / 'mapBuilder' / 'resources' / 'products' / 'omMap' / 'qpts' / 'project.qpt',
-                    "header": {
-                        "x_0": 7,
-                        "y_0": 7,
-                        "width": 110,
-                        "height": 22,
-                    },
-                    "classified": {"x_0": 7, "y_0": 180, "width": 120, "height": 20},
-                    "project": {
-                        "x_0": 7,
-                        "y_0": 450,
-                        "width": 110,
-                        "height": 70,
-                    },
-                    "reproductionRights": {
-                        "x_0": 7,
-                        "y_0": 580,
-                        "width": 110,
-                        "height": 20,
-                    },
-                    "bdgexAcessInfo": {
-                        "x_0": 723,
-                        "y_0": 175,
-                        "width": 105,
-                        "height": 100,
-                    },
-                },
                 "html": {
                     "info_tecnica": "",
                 },
@@ -650,7 +621,7 @@ class ConfigDefaults:
                     },
                     "reproductionRights": {
                         "x_0": 721,
-                        "y_0": 561,
+                        "y_0": 552,
                         "width": 110,
                         "height": 20,
                     },

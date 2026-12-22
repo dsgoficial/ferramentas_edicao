@@ -52,10 +52,7 @@ class MapOM(ComponentUtils, IComponent):
             / "1_0"
             / "styles"
         )
-        self.defaultMapSize = [
-            (1025, 865),
-            (550, 550),
-        ]
+        self.defaultMapSize = (1025, 865)
 
     def build(self, context: BuildContext):
         composition = context.composition
@@ -184,11 +181,7 @@ class MapOM(ComponentUtils, IComponent):
         scale = data.get("scale")
         epsg = data.get("epsg")
         angle = data.get("rotationAngle")
-        omTemplateType = data.get("omTemplateType")
-        if omTemplateType == 1:
-            mapWidth, mapHeight = self.defaultMapSize[0]
-        elif omTemplateType == 2:
-            mapWidth, mapHeight = self.defaultMapSize[1]
+        mapWidth, mapHeight = self.defaultMapSize
         if mapItem := composition.itemById("map"):
             mapItem.setLayers([omLayer, *layersToComposition])
             mapItem.setCrs(QgsCoordinateReferenceSystem(f"EPSG:{epsg}"))

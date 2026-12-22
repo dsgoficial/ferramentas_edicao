@@ -1,5 +1,20 @@
 # CHANGELOG
 
+## 2.7.2
+
+Correção de bug (folhas modelo da Carta Ortoimagem, civil e militar):
+- 1:25.000, 1:50.000 e 1:100.000: a legenda cobria "ESCALA 1:25.000". Com o padrão único de classes da 2.7.0 ela termina em y = 185,5 mm, e o título da escala começava em 181,5. O bloco da escala (título, barra e números) desce 5 mm, e a legenda começa 1 mm acima.
+- 1:250.000: a folha modelo trazia embutida a legenda antiga (19 itens, imagens com as classes de antes da 2.7.0), que saía por baixo da que o plugin monta. Os itens saíram do orthoMap_250.qpt.
+- 1:250.000 militar: "Produto exclusivo para uso militar" caía sobre "ORIENTAÇÕES PARA DOBRA". O quadro passa para y = 552, o mesmo da carta civil.
+
+Correção de bug (créditos da carta do Rio Grande do Sul):
+- "DIRETORIA DE SERVIÇO GEORÁFICO" passa a "DIRETORIA DE SERVIÇO GEOGRÁFICO" no creditsRS.qpt.
+
+Limpeza (Carta Ortoimagem SARP), por decisão do chefe da DGEO em 2026-12-22:
+- A carta sai sempre na folha grande (1190 x 900 mm), como já saía desde agosto de 2022. A segunda folha modelo (omMap2.qpt, 844 x 602 mm), que nenhum caminho do código escolhia, foi apagada com a configuração dela e a regra desligada em getOmScale.
+
+Prova: ortoimagem 1:25.000 e 1:250.000, militar 1:250.000 e SARP exportadas antes e depois, e as folhas olhadas lado a lado.
+
 ## 2.7.1
 
 A regra de saída da 2.3.23 da branch qgis4 passa a valer aqui: factories/exporterSingleton.py, o CLI e a prova são iguais nas duas.
