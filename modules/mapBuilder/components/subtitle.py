@@ -136,7 +136,7 @@ class Subtitle(ComponentUtils, IComponent):
             regionLabel.refresh()
         if productTypeLabel := composition.itemById("label_nome_produto"):
             if data.get("tipo_produto") == "Carta Ortoimagem SARP":
-                productTypeLabel.setText("CARTA ORTOIMAGEM SARP")
+                productTypeLabel.setText("CARTA ORTOIMAGEM DE SARP")
             else:
                 productTypeLabel.setText(productName)
             productTypeLabel.refresh()

@@ -36,13 +36,14 @@ bdgexLayersIdMap = {
     "carta_ortoimagem_25": "912",
 }
 
+# O maior zoom em que a folha inteira cabe na largura da tela de um celular.
 zoomLevelsIdMap = {
-    "25": 10,
-    "50": 8,
-    "100": 7,
-    "250": 6,
-    "10": 6,
-    "2": 10,
+    "2": 15,
+    "10": 13,
+    "25": 12,
+    "50": 11,
+    "100": 10,
+    "250": 8,
 }
 
 
@@ -66,7 +67,7 @@ class Qrcode:
             zoomLevel (str): on which zoom level the BDGEx web app should be rendered
         """
         layersIds = ",".join([bdgexLayersIdMap[lyr] for lyr in bdgexLayersToAdd])
-        zoomLevel = zoomLevel or zoomLevelsIdMap.get(scale, 11)
+        zoomLevel = zoomLevel or zoomLevelsIdMap.get(str(scale), 11)
         # https://bdgex.eb.mil.br/bdgex/mobile/?l=963,953&c=-53.708451,-26.680751&z=10
         urlPath = f"https://bdgex.eb.mil.br/bdgexapp/mobile/?l={layersIds}&c={longitude},{latitude}&z={zoomLevel}"
         img = make(urlPath)

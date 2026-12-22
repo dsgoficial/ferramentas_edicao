@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2.7.3
+
+Mudança de comportamento, por decisão do chefe da DGEO em 2026-12-22:
+- A Carta Ortoimagem de SARP imprime "CARTA ORTOIMAGEM DE SARP", o nome certo do produto. O "tipo_produto" do JSON segue "Carta Ortoimagem SARP".
+- O QR do BDGEx abria sempre no zoom 11: a escala chega em número e a tabela de zoom tinha a chave em texto, então ela nunca valia. A tabela passa a valer, com valores novos, em que a folha inteira cabe na tela do celular: 15 na 1:2.000, 13 na 1:10.000, 12 na 1:25.000, 11 na 1:50.000, 10 na 1:100.000 e 8 na 1:250.000. Não foi conferido abrindo o BDGEx, que estava fora do ar em 2026-12-22.
+
 ## 2.7.2
 
 Correção de bug (folhas modelo da Carta Ortoimagem, civil e militar):
