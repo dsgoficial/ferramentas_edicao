@@ -841,7 +841,9 @@ class MapBuildController(MapBuildControllerUtils):
         try:
             builder.run(self.debugMode)
             exporter = self.getExporter(dlgCfg, jsonData, self.debugMode)
-            ctx.exportResult, ctx.exportMessage = exporter.export(composition)
+            ctx.exportResult, ctx.exportMessage = exporter.export(
+                composition, mapExtentsFeat.geometry()
+            )
             if ctx.exportResult:
                 ctx.successCount += 1
                 if self._itemAtual is not None:

@@ -16,6 +16,7 @@
  ***************************************************************************/
 """
 
+import json
 import subprocess
 from datetime import datetime
 from pathlib import Path
@@ -23,6 +24,9 @@ from typing import NamedTuple, Dict
 
 from qgis.core import (
     Qgis,
+    QgsCoordinateReferenceSystem,
+    QgsCoordinateTransform,
+    QgsGeometry,
     QgsLayoutExporter,
     QgsPrintLayout,
     QgsProject,
@@ -96,6 +100,7 @@ class ExporterSingleton:
         self.exportTiff = dlg.exportTiff
         self.exportTiffWithoutGrid = dlg.exportTiffWithoutGrid
         self.debugMode = debugMode
+        self.sheetFrame = data.get("productType") != "omMap"
         self.lineProduct = data.get("productType") in self.LINE_PRODUCT_TYPES
         self.exportDpi = self.LINE_DPI if self.lineProduct else self.IMAGE_DPI
         self.tiffOptions = (
@@ -132,10 +137,11 @@ class ExporterSingleton:
             return datetime.now()
 
 
-    def export(self, composition: QgsPrintLayout) -> bool:
+    def export(self, composition: QgsPrintLayout, mapArea: QgsGeometry) -> bool:
         """Creates a QgsLayoutExporter per composition to be exported
         Args:
             composition: The composition which will be used in the export process
+            mapArea: the sheet frame in EPSG:4674, used to crop the GeoTIFF without grid
         Returns:
             The export status
         """
@@ -157,16 +163,18 @@ class ExporterSingleton:
             errorMessage += msg
         if self.exportTiffWithoutGrid:
             # O GeoTIFF sem grid sai de um PDF temporário sem grid, exportado com a
-            # mesma regra do PDF da folha.
+            # mesma regra do PDF da folha, e recortado na moldura.
             tiffFilePath = Path(self.exportFolder, f"{self.basename}_sem_grid.tif")
             tmpPdfPath = Path(self.exportFolder, f"{self.basename}_sem_grid_tmp.pdf")
-            self.removeGrid()
+            self.removeGrid(composition)
             statusTmp = self._exportPdf(exporter, tmpPdfPath)
             if statusTmp != QgsLayoutExporter.ExportResult.Success:
                 hasError = True
                 errorMessage += self.getErrorMessage(statusTmp)
             else:
-                failed, msg = self._pdfToTiff(tmpPdfPath, tiffFilePath)
+                failed, msg = self._pdfToTiff(
+                    tmpPdfPath, tiffFilePath, self.getFrame(composition, mapArea)
+                )
                 hasError = hasError or failed
                 errorMessage += msg
             tmpPdfPath.unlink(missing_ok=True)
@@ -196,11 +204,14 @@ class ExporterSingleton:
         pdfFilePath.with_name(f"{pdfFilePath.name}.aux.xml").unlink(missing_ok=True)
         return status
 
-    def _pdfToTiff(self, pdfFilePath: Path, tiffFilePath: Path):
+    def _pdfToTiff(
+        self, pdfFilePath: Path, tiffFilePath: Path, frame: QgsGeometry = None
+    ):
         """Converts the exported PDF into the GeoTIFF, without rendering the layout again.
 
         O GDAL rasteriza o PDF no DPI em que ele foi exportado (a imagem 1:1),
-        reprojeta para o EPSG:4674 e comprime pela regra do produto.
+        reprojeta para o EPSG:4674 e comprime pela regra do produto. Com `frame`
+        (a moldura em EPSG:4674), sai só o que está dentro dela.
         """
         rawPath = tiffFilePath.with_stem(f"{tiffFilePath.stem}_raster_tmp")
         reprojectPath = tiffFilePath.with_stem(f"{tiffFilePath.stem}_4674_tmp")
@@ -217,7 +228,7 @@ class ExporterSingleton:
                     str(rawPath),
                 ]
             )
-            self.reproject(rawPath, reprojectPath)
+            self.reproject(rawPath, reprojectPath, frame)
             self.compress(reprojectPath, tiffFilePath)
         except Exception as e:
             tiffFilePath.unlink(missing_ok=True)
@@ -255,23 +266,52 @@ class ExporterSingleton:
         else:
             return "Erro desconhecido.\n"
 
-    def reproject(self, srcPath: Path, dstPath: Path):
+    def reproject(self, srcPath: Path, dstPath: Path, frame: QgsGeometry = None):
         """Calls gdalwarp to reproject the sheet raster to EPSG:4674 (BDGEx default).
         A origem é o CRS que o GDAL lê da georreferência do PDF (UTM da folha).
+        Com `frame`, recorta nela, e o que sobra da caixa envolvente sai branco.
         """
-        self._runGdal(
-            [
-                "gdalwarp",
-                *self.GDAL_NO_PAM,
-                "-overwrite",
-                "-t_srs",
-                "EPSG:4674",
-                "-of",
-                "GTiff",
-                str(srcPath),
-                str(dstPath),
-            ]
-        )
+        framePath = dstPath.with_suffix(".geojson")
+        crop = []
+        if frame is not None:
+            framePath.write_text(
+                json.dumps(
+                    {
+                        "type": "FeatureCollection",
+                        "crs": {
+                            "type": "name",
+                            "properties": {"name": "urn:ogc:def:crs:EPSG::4674"},
+                        },
+                        "features": [
+                            {
+                                "type": "Feature",
+                                "properties": {},
+                                "geometry": json.loads(frame.asJson(12)),
+                            }
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            crop = ["-cutline", str(framePath), "-crop_to_cutline"]
+            crop += ["-wo", "INIT_DEST=255"]
+        try:
+            self._runGdal(
+                [
+                    "gdalwarp",
+                    *self.GDAL_NO_PAM,
+                    "-overwrite",
+                    "-t_srs",
+                    "EPSG:4674",
+                    *crop,
+                    "-of",
+                    "GTiff",
+                    str(srcPath),
+                    str(dstPath),
+                ]
+            )
+        finally:
+            framePath.unlink(missing_ok=True)
 
     def compress(self, srcPath: Path, dstPath: Path):
         """Calls gdal_translate to write the final GeoTIFF with the product's compression:
@@ -284,14 +324,35 @@ class ExporterSingleton:
             command += ["-co", option]
         self._runGdal(command + [str(srcPath), str(dstPath)])
 
-    def removeGrid(self):
+    def removeGrid(self, composition: QgsPrintLayout):
         """
-        Removes the grid from the map layout by unckecking the visibility of the item grid
+        Removes the grid from the map item of the sheet. O item tem lista de camadas
+        própria (Map.updateComposition), e por isso desmarcar a grade na árvore do
+        projeto não a tirava da folha.
         """
-        project = QgsProject.instance()
-        root = project.layerTreeRoot()
         hiddenNames = {"aux_label", "edicao_grid_edicao_l", "edicao_grid_numerico_p"}
-        for node in root.findLayers():
-            layer = node.layer()
-            if layer and layer.name() in hiddenNames:
-                node.setItemVisibilityChecked(False)
+        if mapItem := composition.itemById("map"):
+            mapItem.setLayers(
+                [lyr for lyr in mapItem.layers() if lyr.name() not in hiddenNames]
+            )
+            mapItem.refresh()
+
+    def getFrame(self, composition: QgsPrintLayout, mapArea: QgsGeometry):
+        """Returns the frame of the sheet in EPSG:4674. Na SARP é o quadro inteiro do
+        mapa, que é girado; nas outras cartas, a área da folha.
+        """
+        mapItem = composition.itemById("map")
+        if self.sheetFrame or mapItem is None:
+            # O lado da folha é paralelo ou meridiano: sem vértices no meio, o recorte
+            # em UTM sairia pela corda (27 m na 1:250.000).
+            return mapArea.densifyByCount(20)
+        frame = QgsGeometry.fromQPolygonF(mapItem.visibleExtentPolygon())
+        frame = frame.densifyByCount(20)
+        frame.transform(
+            QgsCoordinateTransform(
+                mapItem.crs(),
+                QgsCoordinateReferenceSystem("EPSG:4674"),
+                QgsProject.instance(),
+            )
+        )
+        return frame
