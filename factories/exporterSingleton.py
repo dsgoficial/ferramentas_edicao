@@ -22,6 +22,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import NamedTuple, Dict
 
+from osgeo import gdal
 from qgis.core import (
     Qgis,
     QgsCoordinateReferenceSystem,
@@ -162,8 +163,8 @@ class ExporterSingleton:
             hasError = hasError or failed
             errorMessage += msg
         if self.exportTiffWithoutGrid:
-            # O GeoTIFF sem grid sai de um PDF temporário sem grid, exportado com a
-            # mesma regra do PDF da folha, e recortado na moldura.
+            # O GeoTIFF sem grid sai de um PDF temporário sem grid nem traço de moldura,
+            # exportado com a mesma regra do PDF da folha, e recortado na moldura.
             tiffFilePath = Path(self.exportFolder, f"{self.basename}_sem_grid.tif")
             tmpPdfPath = Path(self.exportFolder, f"{self.basename}_sem_grid_tmp.pdf")
             self.removeGrid(composition)
@@ -269,7 +270,9 @@ class ExporterSingleton:
     def reproject(self, srcPath: Path, dstPath: Path, frame: QgsGeometry = None):
         """Calls gdalwarp to reproject the sheet raster to EPSG:4674 (BDGEx default).
         A origem é o CRS que o GDAL lê da georreferência do PDF (UTM da folha).
-        Com `frame`, recorta nela, e o que sobra da caixa envolvente sai branco.
+        Com `frame`, recorta nela, no pixel que a folha inteira teria (sem o -tr, o
+        gdalwarp tira o pixel do recorte, 3% mais fino), e o que sobra da caixa
+        envolvente sai branco.
         """
         framePath = dstPath.with_suffix(".geojson")
         crop = []
@@ -293,8 +296,18 @@ class ExporterSingleton:
                 ),
                 encoding="utf-8",
             )
-            crop = ["-cutline", str(framePath), "-crop_to_cutline"]
-            crop += ["-wo", "INIT_DEST=255"]
+            crop = ["-cutline", str(framePath), "-wo", "INIT_DEST=255"]
+            # Sem o ALL_TOUCHED, a última linha e a última coluna saem com trechos
+            # brancos. Com ele, o -crop_to_cutline passa da moldura, e por isso o -te.
+            crop += ["-wo", "CUTLINE_ALL_TOUCHED=TRUE", "-te"]
+            box = frame.boundingBox()
+            crop += [
+                repr(v)
+                for v in (box.xMinimum(), box.yMinimum(), box.xMaximum(), box.yMaximum())
+            ]
+            sheet = gdal.Warp("", str(srcPath), format="VRT", dstSRS="EPSG:4674")
+            _, xRes, _, _, _, yRes = sheet.GetGeoTransform()
+            crop += ["-tr", repr(xRes), repr(-yRes)]
         try:
             self._runGdal(
                 [
@@ -326,15 +339,27 @@ class ExporterSingleton:
 
     def removeGrid(self, composition: QgsPrintLayout):
         """
-        Removes the grid from the map item of the sheet. O item tem lista de camadas
-        própria (Map.updateComposition), e por isso desmarcar a grade na árvore do
-        projeto não a tirava da folha.
+        Removes the grid and the frame line from the map item of the sheet. O item tem
+        lista de camadas própria (Map.updateComposition), e por isso desmarcar a grade
+        na árvore do projeto não a tirava da folha. O traço da moldura cai metade para
+        dentro do recorte e deixava um filete preto na borda. A máscara dos rótulos fica,
+        porque é ela que os impede de sair da moldura, mas transparente: branca, ela
+        entra no pixel da borda.
         """
-        hiddenNames = {"aux_label", "edicao_grid_edicao_l", "edicao_grid_numerico_p"}
+        hiddenNames = {
+            "aux_label",
+            "edicao_grid_edicao_l",
+            "edicao_grid_numerico_p",
+            "aux_moldura",
+            "auxiliar_moldura",
+        }
         if mapItem := composition.itemById("map"):
             mapItem.setLayers(
                 [lyr for lyr in mapItem.layers() if lyr.name() not in hiddenNames]
             )
+            for lyr in mapItem.layers():
+                if lyr.name() == "mascara_rotulo":
+                    lyr.renderer().symbol().setOpacity(0)
             mapItem.refresh()
 
     def getFrame(self, composition: QgsPrintLayout, mapArea: QgsGeometry):

@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2.7.7
+
+- O GeoTIFF sem grid sai no mesmo pixel do GeoTIFF da folha. Saía cerca de 3% mais fino, porque o gdalwarp tirava a resolução do recorte. O canto noroeste não muda, e o sudeste fica a menos de meio pixel do canto da folha, porque o lado dela não é múltiplo do pixel.
+- O GeoTIFF sem grid sai sem o filete preto na borda: o traço da moldura, que caía metade para dentro do recorte, não entra mais nele. A máscara dos rótulos segue impedindo que eles saiam da moldura, mas não pinta o pixel da borda de branco.
+
 ## 2.7.6
 
 Correção na Carta Topográfica, por decisão do chefe da DGEO em 2026-12-22:
