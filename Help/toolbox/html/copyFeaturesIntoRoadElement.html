@@ -12,7 +12,7 @@
     <hr />
     <h2 class="western">Descrição</h2>
     <h4 class="western" align="center" style="border: none; padding: 0cm">
-        O algoritmo copia feições específicas de rodovias, ferrovias, valas e trechos de drenagem para a camada de elemento viário, realizando o mapeamento de atributos de acordo com regras estabelecidas. As inserções não são commitadas na base de dados, apenas adicionadas à camada de destino.
+        O algoritmo copia feições específicas de rodovias, ferrovias, valas e trechos de drenagem para a camada de elemento viário, realizando o mapeamento de atributos de acordo com regras estabelecidas. As inserções não são commitadas na base de dados, apenas adicionadas à camada de destino. O algoritmo pode rodar de novo: a linha que já existe não muda, não sai e não se repete. O trecho que mudou de geometria e tem uma linha a até 10 m não é copiado, e sai no registro: ajuste a linha ao trecho, ou apague a linha e rode de novo.
     </h4>
     <hr />
     <h2>Parâmetros</h2>

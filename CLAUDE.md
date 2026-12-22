@@ -83,7 +83,7 @@ black .
 
 ## Notas Importantes
 
-- Testes: `ferramentas_edicao_cli/tests` (unittest, sem QGIS) e as provas em `tests/sap/` (`prova_fonte_sap.py`, `prova_dois_modos.py`, `prova_integracao_operador.py`), scripts que rodam no `python-qgis.bat` do QGIS 4 offscreen contra o servidor falso do SAP Operador e saem com código 1 na falha; `tests/prova_sobreposicao_simbolos.py` roda o "Verifica Sobreposição de Símbolos" pelo provedor, com as camadas do banco de edição em memória; `tests/prova_rotacao_edificacoes.py` roda o "Definir rotação de edificações" pelo provedor, com camadas de memória em EPSG:4674
+- Testes: `ferramentas_edicao_cli/tests` (unittest, sem QGIS) e as provas em `tests/sap/` (`prova_fonte_sap.py`, `prova_dois_modos.py`, `prova_integracao_operador.py`), scripts que rodam no `python-qgis.bat` do QGIS 4 offscreen contra o servidor falso do SAP Operador e saem com código 1 na falha; `tests/prova_sobreposicao_simbolos.py` roda o "Verifica Sobreposição de Símbolos" pelo provedor, com as camadas do banco de edição em memória; `tests/prova_elemento_viario.py` roda o "Copiar feições para elemento viário" pelo provedor, sobre um GeoPackage com o CHECK do banco; `tests/prova_rotacao_edificacoes.py` roda o "Definir rotação de edificações" pelo provedor, com camadas de memória em EPSG:4674
 - Sem CI/CD configurado
 - Recursos incluem limites municipais IBGE 2025, estilos QML, templates QPT
 - O plugin é instalado diretamente no diretório de plugins do QGIS
