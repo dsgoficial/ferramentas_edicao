@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2.7.9
+
+- Copiar feições para elemento viário: barragem, dique, corte e aterro (601, 602, 701 e 702) marcados na via ou na ferrovia não vão mais para a camada de elemento viário, que não os aceita. Um só deles fazia o banco recusar a gravação inteira, e nem as pontes boas se salvavam. O registro da ferramenta diz quantos trechos ficaram de fora, quais e por quê. A obra de material terra (23), que o elemento viário também não aceita, vai com o material a ser preenchido (9999), com aviso.
+
 ## 2.7.8
 
 - A cota mais baixa da folha volta a sair no diagrama de elevação, em todas as escalas, por decisão do chefe da DGEO em 2026-12-22. Desde setembro de 2022 ela nunca saía: a distância até a mais alta era medida em grau e comparada com um limite em outra unidade. Agora as duas estão em metro, e a mais baixa só fica de fora quando está a até 0,5 mm da carta da mais alta.
