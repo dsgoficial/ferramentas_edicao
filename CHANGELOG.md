@@ -1,5 +1,20 @@
 # CHANGELOG
 
+## 2.7.1
+
+A regra de saída da 2.3.23 da branch qgis4 passa a valer aqui: factories/exporterSingleton.py, o CLI e a prova são iguais nas duas.
+
+Mudança de comportamento, por decisão do chefe da DGEO em 2026-12-16 (exportação do PDF e do GeoTIFF da carta):
+- A regra de saída passa a ser do produto. Topográfica e Topográfica Militar: o PDF sai a 600 dpi com a imagem da folha sem perda (Flate, `LosslessImageRendering`), e o GeoTIFF a 600 dpi em DEFLATE, PREDICTOR 1, ZLEVEL 9 e blocos de 512. Ortoimagem, Ortoimagem Militar e SARP: o PDF segue a 300 dpi em JPEG, e o GeoTIFF a 300 dpi em JPEG/YCbCr. O "dpi" do json não vale mais para a exportação.
+- O GeoTIFF sai da conversão do PDF exportado por GDAL (rasteriza o PDF no DPI dele, reprojeta para o EPSG:4674 e comprime), e não de uma segunda renderização do layout pelo `exportToImage`, que na topográfica arrastava horas e passava de 10 GB de RAM. O GeoTIFF sem grid sai de um PDF temporário sem grid, convertido do mesmo jeito e apagado depois. A reprojeção lê o CRS de origem da georreferência do PDF.
+- Por quê, medido em exportação real (2833-1-NE do Iguaçu e militar de Porto Alegre 1:10.000): o JPEG da topográfica a 300 dpi erra mais de 8 níveis em 3,6% dos pixels e deixa halo na curva, e a 300 dpi a diagonal sai em degraus no plotter; a 600 dpi sem perda o PDF tem 43 MB (era 37 em JPEG a 300) e o pico de memória fica em 3,2 GB. Na ortoimagem, sem perda triplica o tamanho sem ganho visível. No GeoTIFF de traço, o PREDICTOR 2 gasta de 15 a 20% a mais que o 1, e o LZW de 30 a 70% a mais que o DEFLATE.
+- O .aux.xml que o GDAL do QGIS deixava ao lado do PDF (só com o INTERLEAVE) é apagado.
+- No modo de depuração (.env na raiz) o GeoTIFF também é pulado, como o aviso do controlador já dizia.
+- CLI: sai o aviso de que o `--tiff` na topográfica arrasta horas; `notas-carta.md` com a tabela da regra.
+
+Prova (sobre a saída real de uma exportação):
+- tests/prova_exportacao_raster.py: confere a imagem do PDF (filtro e pixels contra a página no DPI do produto), o GeoTIFF (compressão, a tag 317 do preditor, bloco, três bandas, EPSG:4674 e tamanho no DPI) e a pasta sem temporário nem .aux.xml. Reprova a saída da 2.3.22 (PDF da topográfica em JPEG a 300 dpi e sem o GeoTIFF na regra).
+
 ## 2.7.0
 
 A Carta Ortoimagem (produto 3.0, pasta orthoMap/3_0) passa a ter padrão único de classes, amarrado à EDGV Topo 2.0: acabam as classes complementares (decisão do chefe da DGEO de 2026-12-07, levada ao plugin em 2026-12-12). Vale também para a Carta Ortoimagem Militar, que usa o mesmo construtor e a mesma legenda. O SAP 3.0 3.61.0 deixa de mandar classes_complementares e exige esta versão.
