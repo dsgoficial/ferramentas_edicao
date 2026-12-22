@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2.7.4
+
+Correção de bug (folhas modelo 1:250.000, topográfica e ortoimagem, civil e militar):
+- O texto sob o QR dizia "BDGEx Mobile". Passa a "BDGEx", como nas outras escalas. O endereço do QR não muda.
+
 ## 2.7.3
 
 Mudança de comportamento, por decisão do chefe da DGEO em 2026-12-22:
