@@ -27,6 +27,37 @@ from qgis.core import (
 from qgis.PyQt.QtCore import QCoreApplication
 
 from ...Help.algorithmHelpCreator import HTMLHelpCreator as help
+from .processingUtils import optional_attribute
+
+
+NOT_APPLICABLE = 97
+TO_BE_FILLED = 9999
+# O que o CHECK de infra_elemento_viario_l aceita na EDGV Topo 2.0. Um valor fora dele faz o
+# banco recusar a gravação inteira. O 9999 do tipo também passa lá, mas não diz que obra é.
+ROAD_ELEMENT_TYPES = (101, 102, 201, 202, 203, 204, 205, 301, 302, 401, 402, 501)
+ROAD_ELEMENT_MATERIALS = (0, 1, 2, 3, 4, 5, 97, 98, TO_BE_FILLED)
+LEFT_OUT_REASONS = {
+    601: "barragem (601) não é elemento viário",
+    602: "dique (602) não é elemento viário",
+    701: "corte (701) não é elemento viário",
+    702: "aterro (702) não é elemento viário",
+}
+FIXED_ATTRIBUTES = {
+    "situacao_fisica": 3,
+    "visivel": 1,
+    "justificativa_txt": 1,
+    "exibir_lado_simbologia": 1,
+    "exibir_ponta_simbologia": 1,
+    "config_comprimento_simb": 2,
+}
+
+
+def domainCode(value):
+    """O código do domínio, que no arquivo convertido pode vir como texto. Vazio é a preencher."""
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return TO_BE_FILLED
 
 
 class CopyFeaturesIntoRoadElement(QgsProcessingAlgorithm):
@@ -105,303 +136,118 @@ class CopyFeaturesIntoRoadElement(QgsProcessingAlgorithm):
         # Inicia a edição da camada de destino sem fazer commit das alterações
         road_element_layer.startEditing()
 
-        # Etapa 1: Processar Rodovias
-        currentStep = 0
-        multiStepFeedback.setCurrentStep(currentStep)
-        multiStepFeedback.pushInfo(self.tr("Processando rodovias..."))
-        self.process_roads(roads_layer, road_element_layer, multiStepFeedback)
+        steps = [
+            ("rodovias", roads_layer, self.markedSegments, 4),
+            ("ferrovias", railways_layer, self.markedSegments, 5),
+            ("valas", ditches_layer, self.culverts, 4),
+            ("trechos de drenagem", drainage_layer, self.culverts, 4),
+        ]
+        newFeatures = []
+        for currentStep, (name, layer, reader, modalUso) in enumerate(steps):
+            if feedback.isCanceled():
+                return {}
+            multiStepFeedback.setCurrentStep(currentStep)
+            try:
+                found = reader(name, layer, modalUso, multiStepFeedback)
+            except Exception as e:
+                feedback.reportError(self.tr(f"Erro ao processar {name}: {str(e)}"))
+                continue
+            multiStepFeedback.pushInfo(
+                self.tr(f"{name.capitalize()}: {len(found)} trechos com obra de arte.")
+            )
+            newFeatures += [
+                self.newRoadElement(road_element_layer, geometry, attributes)
+                for _, geometry, attributes in found
+            ]
 
-        # Etapa 2: Processar Ferrovias
-        currentStep += 1
-        multiStepFeedback.setCurrentStep(currentStep)
-        multiStepFeedback.pushInfo(self.tr("Processando ferrovias..."))
-        self.process_railways(railways_layer, road_element_layer, multiStepFeedback)
-
-        # Etapa 3: Processar Valas
-        currentStep += 1
-        multiStepFeedback.setCurrentStep(currentStep)
-        multiStepFeedback.pushInfo(self.tr("Processando valas..."))
-        self.process_ditches(ditches_layer, road_element_layer, multiStepFeedback)
-
-        # Etapa 4: Processar Trechos de Drenagem
-        currentStep += 1
-        multiStepFeedback.setCurrentStep(currentStep)
-        multiStepFeedback.pushInfo(self.tr("Processando trechos de drenagem..."))
-        self.process_drainage(drainage_layer, road_element_layer, multiStepFeedback)
+        if newFeatures and not road_element_layer.addFeatures(newFeatures):
+            feedback.reportError(
+                self.tr("A camada de elemento viário não aceitou as feições novas.")
+            )
+            return {}
+        feedback.pushInfo(
+            self.tr(f"Adicionadas {len(newFeatures)} feições de elemento viário.")
+        )
 
         return {}
 
-    def process_roads(self, layer, target_layer, feedback):
-        try:
-            # Filtrar feições onde tipo_elemento_viario é diferente de 97 e 9999
-            request = QgsFeatureRequest().setFilterExpression(
-                '"tipo_elemento_viario" <> 97 AND "tipo_elemento_viario" <> 9999'
-            )
+    def markedSegments(self, name, layer, modalUso, feedback):
+        """Trechos de via ou ferrovia marcados como obra de arte, com os atributos da linha."""
+        found, leftOut, toBeFilled, badMaterial = [], {}, 0, []
+        for feature in layer.getFeatures():
+            tipo = domainCode(feature["tipo_elemento_viario"])
+            if tipo == NOT_APPLICABLE:
+                continue
+            if tipo == TO_BE_FILLED:
+                toBeFilled += 1
+                continue
+            if tipo not in ROAD_ELEMENT_TYPES:
+                leftOut.setdefault(tipo, []).append(self.featureName(feature))
+                continue
+            attributes = {
+                "tipo": tipo,
+                "nome": optional_attribute(feature, "nome_elemento_viario"),
+                "posicao_pista": optional_attribute(
+                    feature, "posicao_pista_elemento_viario", TO_BE_FILLED
+                ),
+                "material_construcao": optional_attribute(
+                    feature, "material_construcao_elemento_viario", TO_BE_FILLED
+                ),
+                "modal_uso": modalUso,
+            }
+            if domainCode(attributes["material_construcao"]) not in ROAD_ELEMENT_MATERIALS:
+                attributes["material_construcao"] = TO_BE_FILLED
+                badMaterial.append(self.featureName(feature))
+            found.append((self.featureName(feature), feature.geometry(), attributes))
 
-            # Contar feições para relatório
-            features = list(layer.getFeatures(request))
-            total = len(features)
-
-            if total == 0:
-                feedback.pushInfo(
-                    self.tr("Nenhuma feição de rodovia encontrada para copiar.")
-                )
-                return
-
-            feedback.pushInfo(self.tr(f"Copiando {total} feições de rodovias..."))
-
-            # Armazenar novas feições
-            new_features = []
-
-            # Criar novas feições
-            for current, feature in enumerate(features):
-                if feedback.isCanceled():
-                    break
-
-                # Criar uma nova feição
-                new_feature = QgsVectorLayerUtils.createFeature(
-                    target_layer, feature.geometry()
-                )
-
-                # Mapear atributos
-                fields = feature.fields().names()
-
-                if "tipo_elemento_viario" in fields:
-                    new_feature["tipo"] = feature["tipo_elemento_viario"]
-
-                if "nome_elemento_viario" in fields:
-                    new_feature["nome"] = feature["nome_elemento_viario"]
-
-                if "posicao_pista_elemento_viario" in fields:
-                    new_feature["posicao_pista"] = feature[
-                        "posicao_pista_elemento_viario"
-                    ]
-
-                if "material_construcao_elemento_viario" in fields:
-                    new_feature["material_construcao"] = feature[
-                        "material_construcao_elemento_viario"
-                    ]
-
-                # Definir valores fixos
-                new_feature["modal_uso"] = 4
-                new_feature["situacao_fisica"] = 3
-                new_feature["visivel"] = 1
-                new_feature["justificativa_txt"] = 1
-                new_feature["exibir_lado_simbologia"] = 1
-                new_feature["exibir_ponta_simbologia"] = 1
-                new_feature["config_comprimento_simb"] = 2
-
-                new_features.append(new_feature)
-
-                # Atualizar progresso
-                feedback.setProgress((current + 1) * 100 / total)
-
-            # Adicionar todas as feições de uma vez para melhor desempenho
-            target_layer.addFeatures(new_features)
-
-            feedback.pushInfo(
-                self.tr(f"Adicionadas {len(new_features)} feições de rodovias.")
-            )
-
-        except Exception as e:
-            feedback.reportError(self.tr(f"Erro ao processar rodovias: {str(e)}"))
-
-    def process_railways(self, layer, target_layer, feedback):
-        try:
-            # Filtrar feições onde tipo_elemento_viario é diferente de 97 e 9999
-            request = QgsFeatureRequest().setFilterExpression(
-                '"tipo_elemento_viario" <> 97 AND "tipo_elemento_viario" <> 9999'
-            )
-
-            # Contar feições para relatório
-            features = list(layer.getFeatures(request))
-            total = len(features)
-
-            if total == 0:
-                feedback.pushInfo(
-                    self.tr("Nenhuma feição de ferrovia encontrada para copiar.")
-                )
-                return
-
-            feedback.pushInfo(self.tr(f"Copiando {total} feições de ferrovias..."))
-
-            # Armazenar novas feições
-            new_features = []
-
-            # Criar novas feições
-            for current, feature in enumerate(features):
-                if feedback.isCanceled():
-                    break
-
-                # Criar uma nova feição
-                new_feature = QgsVectorLayerUtils.createFeature(
-                    target_layer, feature.geometry()
-                )
-
-                # Mapear atributos
-                fields = feature.fields().names()
-
-                if "tipo_elemento_viario" in fields:
-                    new_feature["tipo"] = feature["tipo_elemento_viario"]
-
-                if "nome_elemento_viario" in fields:
-                    new_feature["nome"] = feature["nome_elemento_viario"]
-
-                if "posicao_pista_elemento_viario" in fields:
-                    new_feature["posicao_pista"] = feature[
-                        "posicao_pista_elemento_viario"
-                    ]
-
-                if "material_construcao_elemento_viario" in fields:
-                    new_feature["material_construcao"] = feature[
-                        "material_construcao_elemento_viario"
-                    ]
-
-                # Definir valores fixos
-                new_feature["modal_uso"] = 5
-                new_feature["situacao_fisica"] = 3
-                new_feature["visivel"] = 1
-                new_feature["justificativa_txt"] = 1
-                new_feature["exibir_lado_simbologia"] = 1
-                new_feature["exibir_ponta_simbologia"] = 1
-                new_feature["config_comprimento_simb"] = 2
-
-                new_features.append(new_feature)
-
-                # Atualizar progresso
-                feedback.setProgress((current + 1) * 100 / total)
-
-            # Adicionar todas as feições de uma vez para melhor desempenho
-            target_layer.addFeatures(new_features)
-
-            feedback.pushInfo(
-                self.tr(f"Adicionadas {len(new_features)} feições de ferrovias.")
-            )
-
-        except Exception as e:
-            feedback.reportError(self.tr(f"Erro ao processar ferrovias: {str(e)}"))
-
-    def process_ditches(self, layer, target_layer, feedback):
-        try:
-            # Filtrar feições onde em_galeria_bueiro é igual a 1
-            request = QgsFeatureRequest().setFilterExpression('"em_galeria_bueiro" = 1')
-
-            # Contar feições para relatório
-            features = list(layer.getFeatures(request))
-            total = len(features)
-
-            if total == 0:
-                feedback.pushInfo(
-                    self.tr("Nenhuma feição de vala encontrada para copiar.")
-                )
-                return
-
-            feedback.pushInfo(self.tr(f"Copiando {total} feições de valas..."))
-
-            # Armazenar novas feições
-            new_features = []
-
-            # Criar novas feições
-            for current, feature in enumerate(features):
-                if feedback.isCanceled():
-                    break
-
-                # Criar uma nova feição
-                new_feature = QgsVectorLayerUtils.createFeature(
-                    target_layer, feature.geometry()
-                )
-
-                # Definir atributos fixos
-                new_feature["tipo"] = 501
-                new_feature["material_construcao"] = 0
-                new_feature["modal_uso"] = 4
-                new_feature["situacao_fisica"] = 3
-                new_feature["posicao_pista"] = 97
-                new_feature["visivel"] = 1
-                new_feature["justificativa_txt"] = 1
-                new_feature["exibir_lado_simbologia"] = 1
-                new_feature["exibir_ponta_simbologia"] = 1
-                new_feature["config_comprimento_simb"] = 2
-
-                new_features.append(new_feature)
-
-                # Atualizar progresso
-                feedback.setProgress((current + 1) * 100 / total)
-
-            # Adicionar todas as feições de uma vez para melhor desempenho
-            target_layer.addFeatures(new_features)
-
-            feedback.pushInfo(
-                self.tr(f"Adicionadas {len(new_features)} feições de valas.")
-            )
-
-        except Exception as e:
-            feedback.reportError(self.tr(f"Erro ao processar valas: {str(e)}"))
-
-    def process_drainage(self, layer, target_layer, feedback):
-        try:
-            # Filtrar feições onde em_galeria_bueiro é igual a 1
-            request = QgsFeatureRequest().setFilterExpression('"em_galeria_bueiro" = 1')
-
-            # Contar feições para relatório
-            features = list(layer.getFeatures(request))
-            total = len(features)
-
-            if total == 0:
-                feedback.pushInfo(
-                    self.tr(
-                        "Nenhuma feição de trecho de drenagem encontrada para copiar."
-                    )
-                )
-                return
-
-            feedback.pushInfo(
-                self.tr(f"Copiando {total} feições de trechos de drenagem...")
-            )
-
-            # Armazenar novas feições
-            new_features = []
-
-            # Criar novas feições
-            for current, feature in enumerate(features):
-                if feedback.isCanceled():
-                    break
-
-                # Criar uma nova feição
-                new_feature = QgsVectorLayerUtils.createFeature(
-                    target_layer, feature.geometry()
-                )
-
-                # Definir atributos fixos
-                new_feature["tipo"] = 501
-                new_feature["material_construcao"] = 0
-                new_feature["modal_uso"] = 4
-                new_feature["situacao_fisica"] = 3
-                new_feature["posicao_pista"] = 97
-                new_feature["visivel"] = 1
-                new_feature["justificativa_txt"] = 1
-                new_feature["exibir_lado_simbologia"] = 1
-                new_feature["exibir_ponta_simbologia"] = 1
-                new_feature["config_comprimento_simb"] = 2
-
-                new_features.append(new_feature)
-
-                # Atualizar progresso
-                feedback.setProgress((current + 1) * 100 / total)
-
-            # Adicionar todas as feições de uma vez para melhor desempenho
-            target_layer.addFeatures(new_features)
-
-            feedback.pushInfo(
+        if toBeFilled:
+            feedback.pushWarning(
                 self.tr(
-                    f"Adicionadas {len(new_features)} feições de trechos de drenagem."
+                    f"{name.capitalize()}: {toBeFilled} trechos não copiados, com "
+                    "tipo_elemento_viario a ser preenchido (9999)."
                 )
             )
-
-        except Exception as e:
-            feedback.reportError(
-                self.tr(f"Erro ao processar trechos de drenagem: {str(e)}")
+        for tipo, names in leftOut.items():
+            reason = LEFT_OUT_REASONS.get(tipo, f"o tipo {tipo} não vai a elemento viário")
+            feedback.pushWarning(
+                self.tr(
+                    f"{name.capitalize()}: {len(names)} trechos não copiados, {reason}: "
+                    + ", ".join(names)
+                )
             )
+        if badMaterial:
+            feedback.pushWarning(
+                self.tr(
+                    f"{name.capitalize()}: {len(badMaterial)} trechos com material que o "
+                    "elemento viário não aceita, copiados com o material a ser "
+                    "preenchido (9999): " + ", ".join(badMaterial)
+                )
+            )
+        return found
+
+    def culverts(self, name, layer, modalUso, feedback):
+        """Trechos de água em galeria ou bueiro."""
+        request = QgsFeatureRequest().setFilterExpression('"em_galeria_bueiro" = 1')
+        attributes = {
+            "tipo": 501,
+            "material_construcao": 0,
+            "modal_uso": modalUso,
+            "posicao_pista": NOT_APPLICABLE,
+        }
+        return [
+            (self.featureName(f), f.geometry(), attributes)
+            for f in layer.getFeatures(request)
+        ]
+
+    def newRoadElement(self, layer, geometry, attributes):
+        feature = QgsVectorLayerUtils.createFeature(layer, geometry)
+        for field, value in {**attributes, **FIXED_ATTRIBUTES}.items():
+            feature[field] = value
+        return feature
+
+    def featureName(self, feature):
+        """O que o operador procura na tabela: o id do banco, ou o da feição sem ele."""
+        return str(optional_attribute(feature, "id") or feature.id())
 
     def tr(self, string):
         return QCoreApplication.translate("Processing", string)
