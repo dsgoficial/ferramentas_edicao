@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2.3.27
+
+- O GeoTIFF sem grid sai no mesmo pixel do GeoTIFF da folha. Saía cerca de 3% mais fino, porque o gdalwarp tirava a resolução do recorte. O canto noroeste não muda, e o sudeste fica a menos de meio pixel do canto da folha, porque o lado dela não é múltiplo do pixel.
+- O GeoTIFF sem grid sai sem o filete preto na borda: o traço da moldura, que caía metade para dentro do recorte, não entra mais nele. A máscara dos rótulos segue impedindo que eles saiam da moldura, mas não pinta o pixel da borda de branco.
+
 ## 2.3.26
 
 - O GeoTIFF sem grid sai sem a quadrícula e recortado na moldura. Antes saía igual ao GeoTIFF da folha: a grade era desmarcada na árvore do projeto, e o mapa da folha tem lista de camadas própria. Na SARP, que é girada, o recorte é o quadro do mapa, e o que sobra da imagem sai branco.
