@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2.7.8
+
+- A cota mais baixa da folha volta a sair no diagrama de elevação, em todas as escalas, por decisão do chefe da DGEO em 2026-12-22. Desde setembro de 2022 ela nunca saía: a distância até a mais alta era medida em grau e comparada com um limite em outra unidade. Agora as duas estão em metro, e a mais baixa só fica de fora quando está a até 0,5 mm da carta da mais alta.
+
 ## 2.7.7
 
 - O GeoTIFF sem grid sai no mesmo pixel do GeoTIFF da folha. Saía cerca de 3% mais fino, porque o gdalwarp tirava a resolução do recorte. O canto noroeste não muda, e o sudeste fica a menos de meio pixel do canto da folha, porque o lado dela não é múltiplo do pixel.
