@@ -28,6 +28,7 @@ from qgis.core import (
 )
 
 from .angles.auxiliar.auxiliar import Auxiliar
+from .angles.formatAngle import formatAngle
 from .angles.geomag.geomag import GeoMag
 from .buildContext import BuildContext
 
@@ -93,25 +94,6 @@ class AnglesHandler:
         gms = gms.encode("utf8")
         return gms.decode("utf8")
 
-    def generateDecText(self, ang):
-        xg = format(math.modf(ang)[1], ".0f")
-        sign = -1 if ang < 0 else 1
-        xm = format(sign * math.modf(math.modf(ang)[0] * 60)[1], ".0f")
-        xs = format(sign * math.modf(math.modf(ang)[0] * 60)[0] * 60, ".0f")
-        gms = str(xg) + "° " + str(xm) + "'"
-        gms = gms.encode("utf8")
-        return gms.decode("utf8")
-
-    def generateDMS(self, ang):
-        xg = format(math.modf(ang)[1], ".0f")
-        sign = -1 if ang < 0 else 1
-        xm = format(sign * math.modf(math.modf(ang)[0] * 60)[1], ".0f")
-        xs = format(sign * math.modf(math.modf(ang)[0] * 60)[0] * 60, ".0f")
-        # xs = format( sign * math.modf( math.modf( ang )[0] * 60 )[0] * 60, '.3f' )
-        gms = str(xg) + "° " + str(xm).zfill(2) + "' " + str(xs).zfill(2) + '"'
-        gms = gms.encode("utf8")
-        return gms.decode("utf8")
-
     def generateDeltaSTR(self, ang):
         xg = format(math.modf(ang)[1], ".0f")
         sign = -1 if ang < 0 else 1
@@ -151,14 +133,14 @@ class AnglesHandler:
         declination_id = visible_ids + "-dm_textLabel"
         label_declination = composition.itemById(declination_id)
         if label_declination is not None:
-            label_declination.setText(self.generateDecText(declinacao))
+            label_declination.setText(formatAngle(declinacao))
             label_declination.refresh()
 
         # Setting convergencia
         convergence_id = visible_ids + "-cm_textLabel"
         label_convergence = composition.itemById(convergence_id)
         if label_convergence is not None:
-            label_convergence.setText(self.generateDMS(convergencia))
+            label_convergence.setText(formatAngle(convergencia, seconds=True))
             label_convergence.refresh()
 
         # Updating year in Magnetic Declination left label
