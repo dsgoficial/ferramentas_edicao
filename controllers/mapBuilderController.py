@@ -600,7 +600,9 @@ class MapBuildController(MapBuildControllerUtils):
             try:
                 builder.run(self.debugMode)
                 exporter = self.getExporter(dlgCfg, jsonData, self.debugMode)
-                exportResult, exportMessage = exporter.export(composition)
+                exportResult, exportMessage = exporter.export(
+                    composition, mapExtentsFeat.geometry()
+                )
                 if exportResult:
                     successCount += 1
             except Exception as e:

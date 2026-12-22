@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2.3.26
+
+- O GeoTIFF sem grid sai sem a quadrícula e recortado na moldura. Antes saía igual ao GeoTIFF da folha: a grade era desmarcada na árvore do projeto, e o mapa da folha tem lista de camadas própria. Na SARP, que é girada, o recorte é o quadro do mapa, e o que sobra da imagem sai branco.
+
 ## 2.3.25
 
 Correção de bug (folhas modelo 1:250.000, topográfica e ortoimagem, civil e militar):
