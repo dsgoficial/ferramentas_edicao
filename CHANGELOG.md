@@ -4,6 +4,7 @@
 
 - O GeoTIFF sem grid sai no mesmo pixel do GeoTIFF da folha. Saía cerca de 3% mais fino, porque o gdalwarp tirava a resolução do recorte. O canto noroeste não muda, e o sudeste fica a menos de meio pixel do canto da folha, porque o lado dela não é múltiplo do pixel.
 - O GeoTIFF sem grid sai sem o filete preto na borda: o traço da moldura, que caía metade para dentro do recorte, não entra mais nele. A máscara dos rótulos segue impedindo que eles saiam da moldura, mas não pinta o pixel da borda de branco.
+- A declinação magnética sai arredondada ao minuto. Era truncada: -14,1655° dava -14° 9', e passa a -14° 10'. O arredondamento sobe ao grau (59,6' vira o grau seguinte), e a convergência meridiana não sai mais com 60".
 
 ## 2.3.26
 
