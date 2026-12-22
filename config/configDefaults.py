@@ -642,7 +642,7 @@ class ConfigDefaults:
                     },
                     "reproductionRights": {
                         "x_0": 721,
-                        "y_0": 561,
+                        "y_0": 552,
                         "width": 110,
                         "height": 20,
                     },

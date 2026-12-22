@@ -628,7 +628,7 @@
    </dd_properties>
   </text-style>
  </LayoutItem>
- <LayoutItem templateUuid="{73669a36-83ce-45ec-b16c-e70cbd9d4fad}" valign="128" itemRotation="0" zValue="7" groupUuid="" referencePoint="0" visibility="1" marginY="0" type="65641" frame="false" outlineWidthM="0.3,mm" position="5,14.73,mm" opacity="1" labelText="PRODUTO ELABORADO PELA DIRETORIA DE SERVIÇO GEORÁFICO NO ÂMBITO DO PROJETO DE INFRAESTRUTURA ESTADUAL DE DADOS ESPACIAIS DO RIO GRANDE DO SUL" marginX="0" positionOnPage="5,14.73,mm" uuid="{73669a36-83ce-45ec-b16c-e70cbd9d4fad}" excludeFromExports="0" id="labelCreditType" positionLock="false" halign="4" size="100,8,mm" background="false" blendMode="0" frameJoinStyle="miter" htmlState="0">
+ <LayoutItem templateUuid="{73669a36-83ce-45ec-b16c-e70cbd9d4fad}" valign="128" itemRotation="0" zValue="7" groupUuid="" referencePoint="0" visibility="1" marginY="0" type="65641" frame="false" outlineWidthM="0.3,mm" position="5,14.73,mm" opacity="1" labelText="PRODUTO ELABORADO PELA DIRETORIA DE SERVIÇO GEOGRÁFICO NO ÂMBITO DO PROJETO DE INFRAESTRUTURA ESTADUAL DE DADOS ESPACIAIS DO RIO GRANDE DO SUL" marginX="0" positionOnPage="5,14.73,mm" uuid="{73669a36-83ce-45ec-b16c-e70cbd9d4fad}" excludeFromExports="0" id="labelCreditType" positionLock="false" halign="4" size="100,8,mm" background="false" blendMode="0" frameJoinStyle="miter" htmlState="0">
   <FrameColor alpha="255" red="0" green="0" blue="0"/>
   <BackgroundColor alpha="255" red="255" green="255" blue="255"/>
   <LayoutObject>

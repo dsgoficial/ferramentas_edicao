@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## 2.3.24
+
+Correção de bug, trazida da 2.7.2 da branch sap3:
+- Ortoimagem 1:250.000 (civil e militar): a folha modelo trazia embutida uma legenda antiga (19 itens), que saía por baixo da que o plugin monta. Os itens saíram do orthoMap_250.qpt.
+- Ortoimagem militar 1:250.000: "Produto exclusivo para uso militar" caía sobre "ORIENTAÇÕES PARA DOBRA". O quadro passa para y = 552, o mesmo da carta civil.
+- Créditos do Rio Grande do Sul: "GEORÁFICO" passa a "GEOGRÁFICO" no creditsRS.qpt.
+
+Mudança de comportamento, por decisão do chefe da DGEO em 2026-12-22, igual à 2.7.3 da sap3:
+- A Carta Ortoimagem de SARP imprime "CARTA ORTOIMAGEM DE SARP", o nome certo do produto. O "tipo_produto" do JSON segue "Carta Ortoimagem SARP".
+- O QR do BDGEx abria sempre no zoom 11: a escala chega em número e a tabela de zoom tinha a chave em texto, então ela nunca valia. A tabela passa a valer, com valores novos, em que a folha inteira cabe na tela do celular: 15 na 1:2.000, 13 na 1:10.000, 12 na 1:25.000, 11 na 1:50.000, 10 na 1:100.000 e 8 na 1:250.000. Não foi conferido abrindo o BDGEx, que estava fora do ar em 2026-12-22.
+
 ## 2.3.23
 
 Mudança de comportamento, por decisão do chefe da DGEO em 2026-12-16 (exportação do PDF e do GeoTIFF da carta):
