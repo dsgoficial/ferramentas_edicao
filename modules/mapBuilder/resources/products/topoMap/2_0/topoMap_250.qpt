@@ -6187,7 +6187,7 @@
    </dd_properties>
   </text-style>
  </LayoutItem>
- <LayoutItem background="false" blendMode="0" excludeFromExports="0" frame="false" frameJoinStyle="miter" groupUuid="" halign="4" htmlState="0" id="label_bdgexQR" itemRotation="0" labelText="BDGEx Mobile" marginX="0" marginY="0" opacity="1" outlineWidthM="0.3,mm" position="62,91,mm" positionLock="false" positionOnPage="62,91,mm" referencePoint="1" size="110,3,mm" templateUuid="{f81d0d48-ca85-480e-ae50-d95767dab9d9}" type="65641" uuid="{f81d0d48-ca85-480e-ae50-d95767dab9d9}" valign="128" visibility="1" zValue="13">
+ <LayoutItem background="false" blendMode="0" excludeFromExports="0" frame="false" frameJoinStyle="miter" groupUuid="" halign="4" htmlState="0" id="label_bdgexQR" itemRotation="0" labelText="BDGEx" marginX="0" marginY="0" opacity="1" outlineWidthM="0.3,mm" position="62,91,mm" positionLock="false" positionOnPage="62,91,mm" referencePoint="1" size="110,3,mm" templateUuid="{f81d0d48-ca85-480e-ae50-d95767dab9d9}" type="65641" uuid="{f81d0d48-ca85-480e-ae50-d95767dab9d9}" valign="128" visibility="1" zValue="13">
   <FrameColor alpha="255" blue="0" green="0" red="0"/>
   <BackgroundColor alpha="255" blue="255" green="255" red="255"/>
   <LayoutObject>

@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2.3.25
+
+Correção de bug (folhas modelo 1:250.000, topográfica e ortoimagem, civil e militar):
+- O texto sob o QR dizia "BDGEx Mobile". Passa a "BDGEx", como nas outras escalas. O endereço do QR não muda.
+
 ## 2.3.24
 
 Correção de bug, trazida da 2.7.2 da branch sap3:
